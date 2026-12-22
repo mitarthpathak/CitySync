@@ -1,8 +1,12 @@
-/** "3m ago", "2h ago", "5d ago"; falls back to "" for an unparseable timestamp. */
+/** "3m ago", "2h ago", "5d ago", "in 3h"; falls back to "" for an unparseable timestamp. */
 export function formatAgo(iso) {
   const ms = Date.now() - Date.parse(iso);
   if (Number.isNaN(ms)) return '';
-  const minutes = Math.max(0, Math.round(ms / 60000));
+  const minutes = Math.round(ms / 60000);
+  if (minutes < -1) { // a forecast or an alert that starts later
+    const ahead = -minutes;
+    return ahead < 60 ? `in ${ahead}m` : ahead < 2880 ? `in ${Math.round(ahead / 60)}h` : `in ${Math.round(ahead / 1440)}d`;
+  }
   if (minutes < 1) return 'just now';
   if (minutes < 60) return `${minutes}m ago`;
   const hours = Math.round(minutes / 60);

@@ -7,23 +7,21 @@ export const SEVERITY_NAMES = { 1: 'Info', 2: 'Low', 3: 'Moderate', 4: 'High', 5
 export const colorOf = (severity) => SEVERITY_COLORS[severity] || SEVERITY_COLORS[1];
 export const nameOf = (severity) => SEVERITY_NAMES[severity] || SEVERITY_NAMES[1];
 
-// The app's existing 3-tier palette (LOCAL view's map pins, legend) reuses the same three
-// accent tokens already defined in app.css (--cp-blue / --cp-amber / --cp-crimson).
+// The LOCAL view's 3-tier palette: the accent tokens in app.css (--cp-blue / --cp-amber / --cp-crimson).
 export function toneOf(severity) {
   if (severity >= 4) return 'crimson';
   if (severity === 3) return 'amber';
   return 'blue';
 }
 
-export const EVENT_TYPES = ['earthquake', 'weather', 'air_quality', 'traffic', 'crowd', 'civic', 'event', 'news', 'alert', 'climate', 'anomaly', 'waterlogging', 'exposure'];
-
-/** True when `value` matches the exact backend event schema. */
+/** True when `value` has the shape of a backend event. New event types pass: the backend validates
+ *  them, and dropping an unknown one here would silently hide real data. */
 export function isValidEvent(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const e = value;
   return (
     typeof e.id === 'string' && e.id.length > 0 &&
-    EVENT_TYPES.includes(e.type) &&
+    typeof e.type === 'string' && e.type.length > 0 &&
     typeof e.title === 'string' &&
     Number.isFinite(e.lat) && Math.abs(e.lat) <= 90 &&
     Number.isFinite(e.lng) && Math.abs(e.lng) <= 180 &&

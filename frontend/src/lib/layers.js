@@ -10,7 +10,7 @@ export const LAYERS = [
   { id: 'weather', label: 'Weather', Icon: CloudRain, glyph: 'weather', hint: 'Open-Meteo current conditions.' },
   { id: 'air_quality', label: 'Air Quality', Icon: AirVent, glyph: 'aq', hint: 'Open-Meteo AQ. Disc colour = US AQI band.' },
   { id: 'aqi_station', label: 'AQI Stations', Icon: Radio, glyph: 'aqi-station', hint: 'WAQI ground stations, compared against the modelled reading above - a gap between them is shown, not hidden.' },
-  { id: 'traffic', label: 'Traffic', Icon: Car, glyph: 'traffic', hint: 'TomTom real-time flow + incidents where available; the Amer simulator fills in elsewhere, always badged SIMULATED.' },
+  { id: 'traffic', label: 'Traffic', Icon: Car, glyph: 'traffic', hint: 'TomTom real-time flow and incidents. Needs a free API key.' },
   { id: 'flood_forecast', label: 'Flood Forecast', Icon: Droplets, glyph: 'flood', hint: 'Open-Meteo Flood (GloFAS): MODELLED river discharge forecast, never a measured gauge reading.' },
   { id: 'rain_forecast', label: 'Rain Forecast', Icon: Umbrella, glyph: 'rain-forecast', hint: 'Open-Meteo forecast probability, not observed rain - a possibility, not a confirmed prediction.' },
   { id: 'news', label: 'News', Icon: Newspaper, glyph: 'news', hint: 'GDELT media mentions: weakest signal, never a confirmed incident.' },
@@ -21,6 +21,19 @@ export const LAYERS = [
 export const LAYER_IDS = LAYERS.map((l) => l.id)
 export const LAYER_BY_ID = Object.fromEntries(LAYERS.map((l) => [l.id, l]))
 
+// Neighbourhood-scale layers: only the Local map shows them.
+export const LOCAL_LAYERS = [
+  { id: 'waterlogging_risk', label: 'Waterlogging risk' },
+  { id: 'historical_baseline', label: 'Seasonal baseline' },
+  { id: 'industrial_context', label: 'Industry' },
+  { id: 'pois', label: 'Points of interest' },
+  { id: 'exposure', label: 'People & facilities' },
+  { id: 'transit', label: 'Transit access' },
+  { id: 'access_routes', label: 'Access routes' },
+]
+const LABELS = Object.fromEntries([...LAYERS, ...LOCAL_LAYERS].map((l) => [l.id, l.label]))
+export const layerLabel = (id) => LABELS[id] ?? String(id).replace(/_/g, ' ')
+
 const LAYER_OF_TYPE = {
   earthquake: 'earthquakes', weather: 'weather', air_quality: 'air_quality', news: 'news',
   alert: 'alerts', climate: 'climate', anomaly: 'anomaly', traffic: 'traffic',
@@ -28,7 +41,7 @@ const LAYER_OF_TYPE = {
 }
 
 /** The event's layer; falls back by type for events from a backend that predates `layer`. */
-export const layerOf = (e) => (LAYER_BY_ID[e.layer] ? e.layer : LAYER_OF_TYPE[e.type] ?? 'simulated')
+export const layerOf = (e) => e.layer ?? LAYER_OF_TYPE[e.type] ?? 'simulated'
 
 /** The event's trust tag; simulated data is always SIMULATED whatever else it says. */
 export function tagOf(e) {
