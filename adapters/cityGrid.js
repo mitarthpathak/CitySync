@@ -2,7 +2,7 @@
 
 const { fetchJson } = require('../lib/http');
 const { makeEvent } = require('../lib/event');
-const { openMeteoTimeToIso } = require('../lib/time');
+const { openMeteoTimeToIso, openMeteoHoursToMs } = require('../lib/time');
 const { describeWeatherCode, severityFromTemperature } = require('./weather');
 const { bandFromAqi } = require('./airQuality');
 const CITIES = require('../config/world-cities');
@@ -20,7 +20,7 @@ const WEATHER_URL =
   `?latitude=${LATS}&longitude=${LNGS}` +
   '&current=temperature_2m,weather_code,wind_speed_10m' +
   '&hourly=precipitation_probability,precipitation' +
-  '&daily=temperature_2m_max&forecast_days=1&timezone=auto';
+  '&daily=temperature_2m_max&forecast_days=2&timezone=auto'; // 2 days, so the rain window can cross midnight
 
 const AQ_URL =
   'https://air-quality-api.open-meteo.com/v1/air-quality' +
@@ -95,7 +95,8 @@ async function fetchCityWeather() {
     if (hourly?.time && hourly?.precipitation_probability) {
       const now = Date.now();
       const windowMs = config.rainForecast.windowHours * 3600000;
-      const idx = hourly.time.map((t, j) => (Date.parse(t) >= now && Date.parse(t) < now + windowMs ? j : -1)).filter((j) => j >= 0);
+      const hoursMs = openMeteoHoursToMs(hourly.time, data.utc_offset_seconds);
+      const idx = hoursMs.map((t, j) => (t >= now && t < now + windowMs ? j : -1)).filter((j) => j >= 0);
       if (idx.length) {
         const avgProbability = idx.reduce((sum, j) => sum + (hourly.precipitation_probability[j] || 0), 0) / idx.length;
         const totalRain = idx.reduce((sum, j) => sum + (hourly.precipitation?.[j] || 0), 0);

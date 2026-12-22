@@ -2,6 +2,8 @@
 
 const { fetchText } = require('../lib/http');
 const { makeEvent } = require('../lib/event');
+const { classifyHazard } = require('../lib/hazards');
+const { setAlertAreas } = require('../lib/alertAreas');
 const { cachedPopulation, fillPopulations, formatPopulation } = require('../lib/areaPopulation');
 
 // WMO Severe Weather Information Centre (SWIC): official national met-service CAP warnings,
@@ -51,16 +53,34 @@ function buildUrl() {
 }
 
 const slug = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
-const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
+const countryOf = (iso2) => countryNames.of(iso2.toUpperCase()) ?? iso2.toUpperCase();
+const isEnglish = (p) => /^[a-z]{2}-[^/]*-en\//i.test(p.capurl || '') || /\bwarning\b/i.test(p.event || '');
 
 // WMO CAP severity code 0-4 (Unknown/Minor/Moderate/Severe/Extreme). Official alerts sit at
 // 3-5, mirroring SACHET's floor for an issued (not merely possible) warning.
 const severityOf = (s) => (s >= 4 ? 5 : s >= 2 ? 4 : 3);
 
-function shortAreas(areadesc) {
-  const names = String(areadesc || '').split(',').map((s) => s.trim()).filter(Boolean);
-  if (names.length <= 3) return names.join(', ');
-  return `${names.slice(0, 3).join(', ')} +${names.length - 3} more`;
+function shortAreas(areadesc, keep = 3) {
+  const names = String(areadesc || '').split(/[,;]/).map((s) => s.trim()).filter(Boolean);
+  if (names.length <= keep) return names.join(', ');
+  return `${names.slice(0, keep).join(', ')} +${names.length - keep} more`;
+}
+
+/**
+ * Some services (Spain's AEMET) publish every warning twice, once per language, with the same
+ * area and validity. Keep one copy - the English one when there is a choice.
+ */
+function dropTranslations(features) {
+  const byArea = new Map();
+  for (const f of features) {
+    const p = f.properties;
+    const { kind } = classifyHazard(p.event);
+    const key = [(p.capurl || '').slice(0, 2), kind, p.s, p.sent, p.expires, f.bbox.map((n) => n.toFixed(3)).join()].join('|');
+    const kept = byArea.get(key);
+    if (!kept || (!isEnglish(kept.properties) && isEnglish(p))) byArea.set(key, f);
+  }
+  return [...byArea.values()];
 }
 
 function bboxOf(features) {
@@ -79,7 +99,8 @@ let populationRun = null;
 async function fetchWmoAlerts() {
   const body = await fetchText(buildUrl(), { timeoutMs: 20000, accept: 'application/json' });
   const data = JSON.parse(body);
-  const features = (data.features || []).filter((f) => f.geometry?.type === 'Polygon' && Array.isArray(f.bbox));
+  const polygons = (data.features || []).filter((f) => f.geometry?.type === 'Polygon' && Array.isArray(f.bbox));
+  const features = dropTranslations(polygons);
 
   const groups = new Map();
   for (const f of features) {
@@ -108,6 +129,7 @@ async function fetchWmoAlerts() {
   }
 
   const events = [];
+  const areas = [];
   let withPopulation = 0;
   for (const g of groups.values()) {
     const geometry = { type: 'MultiPolygon', coordinates: g.features.map((f) => f.geometry.coordinates) };
@@ -115,13 +137,17 @@ async function fetchWmoAlerts() {
     if (population !== null) withPopulation += 1;
     const { lat, lng } = bboxOf(g.features);
     const region = REGION_OF_ISO2[g.iso2];
+    const country = countryOf(g.iso2);
+    const hazard = classifyHazard(g.event);
+    const place = shortAreas(g.areadesc, 1);
+    const id = `wmo-${slug(g.iso2)}-${slug(g.event)}-${Date.parse(g.sent) || 0}`;
     const populationLabel = formatPopulation(population);
     try {
       events.push(
         makeEvent({
-          id: `wmo-${slug(g.iso2)}-${slug(g.event)}-${Date.parse(g.sent) || 0}`,
+          id,
           type: 'alert',
-          title: `Official alert: ${cap(g.event)} · ${region}${populationLabel ? ` (~${populationLabel} people)` : ''}`,
+          title: `Official alert: ${hazard.label} · ${place ? `${place}, ` : ''}${country}${populationLabel ? ` (~${populationLabel} people)` : ''}`,
           lat,
           lng,
           timestamp: new Date(Date.parse(g.sent) || Date.now()).toISOString(),
@@ -132,7 +158,10 @@ async function fetchWmoAlerts() {
           tag: 'REAL_LIVE',
           sourceUrl: 'https://severeweather.wmo.int/',
           raw: {
-            hazard: g.event,
+            hazard: hazard.label,
+            hazard_kind: hazard.kind,
+            as_issued: g.event,
+            country,
             region,
             areas: shortAreas(g.areadesc),
             polygonCount: g.features.length,
@@ -142,13 +171,16 @@ async function fetchWmoAlerts() {
           },
         }),
       );
+      areas.push([id, geometry]);
     } catch {
       /* skip malformed group */
     }
   }
+  setAlertAreas(areas);
 
   lastStats = {
     features: features.length,
+    translationsDropped: polygons.length - features.length,
     markers: events.length,
     withPopulation,
     populationLookupRunning: Boolean(populationRun),

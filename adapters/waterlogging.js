@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { fetchJson } = require('../lib/http');
 const { makeEvent } = require('../lib/event');
+const { openMeteoHoursToMs } = require('../lib/time');
 const { wardAt } = require('../lib/wards');
 const H = require('../lib/heuristics');
 
@@ -21,17 +22,17 @@ async function fetchWaterlogging() {
   const H_ = H.waterlogging;
   const data = await fetchJson(
     'https://api.open-meteo.com/v1/forecast?latitude=26.9124&longitude=75.7873'
-    + '&hourly=rain,precipitation_probability&past_days=2&forecast_days=1&timezone=Asia%2FKolkata',
+    + '&hourly=rain,precipitation_probability&past_days=2&forecast_days=2&timezone=Asia%2FKolkata',
   );
   const rain = data.hourly?.rain || [];
   const probability = data.hourly?.precipitation_probability || [];
-  const times = data.hourly?.time || [];
+  const times = openMeteoHoursToMs(data.hourly?.time, data.utc_offset_seconds); // IST wall clock -> real instants
   const now = Date.now();
 
-  const nextIdx = times.map((t, i) => (Date.parse(t) >= now && Date.parse(t) < now + H_.nextHours * 3600000 ? i : -1)).filter((i) => i >= 0);
+  const nextIdx = times.map((t, i) => (t >= now && t < now + H_.nextHours * 3600000 ? i : -1)).filter((i) => i >= 0);
   const next = nextIdx.reduce((sum, i) => sum + (rain[i] || 0), 0);
   const avgProbability = nextIdx.length ? nextIdx.reduce((sum, i) => sum + (probability[i] || 0), 0) / nextIdx.length : 0;
-  const recent = rain.reduce((sum, v, i) => (Date.parse(times[i]) >= now - 48 * 3600000 && Date.parse(times[i]) <= now ? sum + (v || 0) : sum), 0);
+  const recent = rain.reduce((sum, v, i) => (times[i] >= now - 48 * 3600000 && times[i] <= now ? sum + (v || 0) : sum), 0);
 
   const score = Math.min(100, Math.round(
     Math.min(H_.rainNextWeight, (next / H_.rainNextHoursMm) * H_.rainNextWeight)
@@ -59,9 +60,9 @@ async function fetchWaterlogging() {
       source: 'Compiled Jaipur news reports + Open-Meteo',
       raw: {
         risk_score: score,
-        next_3h_rain_mm: next,
+        next_3h_rain_mm: Number(next.toFixed(1)),
         next_3h_rain_probability_pct: Math.round(avgProbability),
-        last_48h_rain_mm: recent,
+        last_48h_rain_mm: Number(recent.toFixed(1)),
         confidence: p.confidence,
         disclaimer: 'Project heuristic; media-reported hotspot, not an official registry.',
       },

@@ -62,6 +62,8 @@ const EVENT_NAME = {
   EQ: 'Earthquake', TC: 'Tropical cyclone', FL: 'Flood', VO: 'Volcano', DR: 'Drought', WF: 'Wildfire',
 };
 
+const KIND = { EQ: 'earthquake', TC: 'cyclone', FL: 'flood', VO: 'volcano', DR: 'drought', WF: 'wildfire' };
+
 let lastStats = null;
 
 async function fetchGdacs() {
@@ -104,6 +106,7 @@ async function fetchGdacs() {
           sourceUrl: it.link,
           raw: {
             hazard: name,
+            hazard_kind: KIND[it.eventType] ?? 'other',
             alertLevel: it.alertLevel,
             country: it.country,
             population: it.populationText,
