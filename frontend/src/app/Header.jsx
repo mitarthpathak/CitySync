@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Database, MapPin } from 'lucide-react'
+import { Database, Search } from 'lucide-react'
 import ThemeButton from './ThemeButton.jsx'
 import { useHealth } from './useEvents.js'
 
@@ -8,7 +8,7 @@ function HealthStatus() {
   const known = status === 'ok'
   // "7 live sources · 312 events": the simulator never counts as a live source (backend rule).
   const sources = Number.isFinite(liveSources) ? `${liveSources} live source${liveSources === 1 ? '' : 's'} · ` : ''
-  const label = !known ? 'Reconnecting…' : mode === 'mock' ? `${count ?? 0} events (mock)` : `${sources}${count ?? 0} events`
+  const label = status === null ? 'Connecting…' : !known ? 'Reconnecting…' : mode === 'mock' ? `${count ?? 0} events (mock)` : `${sources}${count ?? 0} events`
   return (
     <span className="cp-status" data-state={!known ? 'offline' : mode === 'mock' ? 'mock' : 'live'} title={error || undefined}>
       <span className="cp-live" aria-hidden="true"><i /></span>
@@ -34,7 +34,7 @@ function Logo() {
   )
 }
 
-export default function Header({ view, location, onOpenSources }) {
+export default function Header({ onOpenSources, onOpenSearch }) {
   return (
     <header className="cp-header">
       <Link to="/" className="cp-logo" aria-label="CitySync: back to the landing page">
@@ -44,9 +44,9 @@ export default function Header({ view, location, onOpenSources }) {
 
       <div className="cp-header-right">
         <HealthStatus />
-        {view === 'local' && location && (
-          <span className="cp-place"><MapPin />{location.label}</span>
-        )}
+        <button type="button" className="cp-searchbtn" onClick={onOpenSearch} aria-label="Search places and events">
+          <Search /><span>Search</span><kbd>/</kbd>
+        </button>
         <button type="button" className="cp-iconbtn" onClick={onOpenSources} aria-label="Data sources">
           <Database />
         </button>

@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronRight, Radio } from 'lucide-react'
-import { useEvents, useHealth } from './useEvents.js'
+import { useHealth, useHotspots } from './useEvents.js'
 import { LAYERS, LAYER_BY_ID, LAYER_IDS, TAGS, layerOf, layerStatuses, tagOf } from '../lib/layers.js'
 import { SEVERITY_COLORS, SEVERITY_NAMES } from '../lib/severity.js'
+import { readStored, writeStored } from '../lib/storage.js'
 import { formatAgo } from '../lib/time.js'
 
 // The globe (react-globe.gl + three.js) is big and only this screen needs it, so it loads on demand.
@@ -13,39 +14,61 @@ const PREFS_KEY = 'cp.globeLayers'
 const TICKER_SIZE = 16
 const STATUS_TEXT = { live: 'live', mock: 'mock data (source down)', down: 'source down', none: 'no source yet' }
 
-function readLayerPrefs() {
-  const all = Object.fromEntries(LAYER_IDS.map((id) => [id, true]))
-  try {
-    const stored = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null')
-    if (stored && typeof stored === 'object') {
-      for (const id of LAYER_IDS) if (typeof stored[id] === 'boolean') all[id] = stored[id]
-    }
-  } catch {
-    /* private mode / corrupt value: defaults */
-  }
-  return all
+const SEVERITY_FILTERS = [[1, 'All'], [3, '3+'], [4, '4+']]
+
+function readPrefs() {
+  const stored = readStored(PREFS_KEY)
+  const layers = Object.fromEntries(LAYER_IDS.map((id) => [id, stored?.[id] !== false]))
+  const minSeverity = SEVERITY_FILTERS.some(([n]) => n === stored?.minSeverity) ? stored.minSeverity : 1
+  return { layers, minSeverity }
 }
 
 /** A small CSS-drawn sample of how the layer looks on the globe (see GlobeView's textures). */
 const Glyph = ({ kind }) => <span className={`cp-glyph cp-glyph--${kind}`} aria-hidden="true" />
 
-export default function GlobalView({ active = true, onSelectEvent }) {
-  const { events: allEvents, loading, error, lastUpdated } = useEvents({ scope: 'global' })
-  const health = useHealth()
+/** Places where independent kinds of serious signal coincide; click to fly there. */
+function Hotspots({ hotspots, onOpen }) {
+  if (hotspots.length === 0) return null
+  return (
+    <>
+      <p className="cp-label cp-label-coverage">Compound hotspots</p>
+      <p className="cp-substat">Different kinds of signal, close together. Not a confirmed common cause.</p>
+      <ol className="cp-hotspots">
+        {hotspots.map((h) => (
+          <li key={h.id}>
+            <button type="button" onClick={() => onOpen(h)} title={h.signals.map((s) => s.title).join('\n')}>
+              <strong>{h.place}{h.country && h.country !== h.place ? `, ${h.country}` : ''}</strong>
+              <span>{h.signals.map((s) => s.family).join(' + ')}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </>
+  )
+}
 
-  const [layers, setLayers] = useState(readLayerPrefs)
-  const toggleLayer = (id) => setLayers((current) => ({ ...current, [id]: !current[id] }))
-  useEffect(() => {
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify(layers)) } catch { /* fine */ }
-  }, [layers])
+/**
+ * The world view. `feed` is useGlobalEvents() (AppShell owns it, because the search palette reads
+ * it too); `onFocusEvent` opens an event and flies the globe to it.
+ */
+export default function GlobalView({ active = true, feed, focus, onFocusEvent, onSelectEvent }) {
+  const { loading, error, lastUpdated } = feed
+  // Neighbourhood layers (transit, wards' facilities...) belong to the Local map only.
+  const allEvents = useMemo(() => feed.events.filter((e) => LAYER_BY_ID[layerOf(e)]), [feed.events])
+  const health = useHealth()
+  const hotspots = useHotspots(active)
+
+  const [{ layers, minSeverity }, setPrefs] = useState(readPrefs)
+  const toggleLayer = (id) => setPrefs((p) => ({ ...p, layers: { ...p.layers, [id]: !p.layers[id] } }))
+  useEffect(() => writeStored(PREFS_KEY, { ...layers, minSeverity }), [layers, minSeverity])
 
   const counts = useMemo(() => {
     const c = Object.fromEntries(LAYER_IDS.map((id) => [id, 0]))
-    for (const e of allEvents) c[layerOf(e)] += 1
+    for (const e of allEvents) if (e.severity >= minSeverity) c[layerOf(e)] += 1
     return c
-  }, [allEvents])
+  }, [allEvents, minSeverity])
   const statuses = useMemo(() => layerStatuses(health.sources), [health.sources])
-  const visible = useMemo(() => allEvents.filter((e) => layers[layerOf(e)]), [allEvents, layers])
+  const visible = useMemo(() => allEvents.filter((e) => layers[layerOf(e)] && e.severity >= minSeverity), [allEvents, layers, minSeverity])
 
   // Ticker: newest events across enabled layers, interleaved one layer at a time so a chatty
   // source (the simulator stamps every event "now") can't crowd out everything else.
@@ -69,8 +92,9 @@ export default function GlobalView({ active = true, onSelectEvent }) {
     const cities = new Set()
     const countries = new Set()
     for (const e of allEvents) {
-      if (e.raw?.city) cities.add(e.raw.city)
-      if (e.raw?.country) countries.add(e.raw.country)
+      if (!e.raw?.city || e.isSimulated) continue
+      cities.add(e.raw.city)
+      if (e.raw.country) countries.add(e.raw.country)
     }
     return {
       high: visible.filter((e) => e.severity >= 4 && tagOf(e) !== 'SIMULATED').length,
@@ -79,14 +103,12 @@ export default function GlobalView({ active = true, onSelectEvent }) {
       countries: countries.size,
     }
   }, [allEvents, visible, counts.alerts])
-  const realSources = health.sources ? Object.values(health.sources).filter((s) => s.status !== 'disabled' && !s.simulated).length : null
+  const realSources = health.sources ? Object.values(health.sources).filter((s) => s.status !== 'disabled' && !s.simulated && !s.static).length : null
 
-  // Ticker click: open the panel AND fly the globe to it.
-  const [focus, setFocus] = useState(null)
-  const selectFromTicker = useCallback((event) => {
-    setFocus({ event, at: Date.now() })
-    onSelectEvent?.(event)
-  }, [onSelectEvent])
+  const openHotspot = useCallback((h) => {
+    const event = allEvents.find((e) => e.id === h.signals[0].eventId)
+    if (event) onFocusEvent(event)
+  }, [allEvents, onFocusEvent])
 
   // The ticker renders as a fixed footer (see app.css's .cp-feedrow), but this
   // component sits inside .cp-view-stack's framer-motion-animated layer - any
@@ -104,7 +126,7 @@ export default function GlobalView({ active = true, onSelectEvent }) {
             <p className="cp-eyebrow">Live overview / World</p>
             <h1 className="cp-h1">The world, in pulse.</h1>
           </div>
-          <p className="cp-updating"><Radio />Updating continuously</p>
+          <p className="cp-updating"><Radio />{error ? 'Reconnecting…' : 'Updating continuously'}</p>
         </section>
       </div>
 
@@ -134,6 +156,13 @@ export default function GlobalView({ active = true, onSelectEvent }) {
             })}
           </div>
 
+          <div className="cp-sevfilter" role="group" aria-label="Minimum severity">
+            <span className="cp-label">Severity</span>
+            {SEVERITY_FILTERS.map(([n, label]) => (
+              <button key={n} type="button" aria-pressed={minSeverity === n} onClick={() => setPrefs((p) => ({ ...p, minSeverity: n }))}>{label}</button>
+            ))}
+          </div>
+
           <details className="cp-legendbox">
             <summary><ChevronRight aria-hidden="true" />Legend</summary>
             <ul className="cp-legend cp-legend--glyphs">
@@ -149,7 +178,7 @@ export default function GlobalView({ active = true, onSelectEvent }) {
               ))}
             </ul>
             <p className="cp-legend-note">
-              <b>MEDIA</b> = news mentions, not confirmed. <b>SIMULATED</b> = generated / mock data. <b>STATIC</b> = real but not live.
+              <b>MEDIA</b> = news mentions, not confirmed. <b>SIMULATED</b> = generated / mock data. <b>ESTIMATED</b> = model output. <b>STATIC</b> = real but not live.
             </p>
           </details>
         </aside>
@@ -167,8 +196,6 @@ export default function GlobalView({ active = true, onSelectEvent }) {
               focus={focus}
             />
           </Suspense>
-          <span className="cp-coord cp-coord-n" aria-hidden="true">N 42°</span>
-          <span className="cp-coord cp-coord-e" aria-hidden="true">E 74°</span>
         </div>
 
         <aside className="cp-rail cp-rail-right">
@@ -191,7 +218,9 @@ export default function GlobalView({ active = true, onSelectEvent }) {
             <strong>{stats.cities}</strong>
             <span>cities</span>
           </p>
-          <p className="cp-substat">monitored across {stats.countries} countries</p>
+          <p className="cp-substat">with readings, in {stats.countries} countries</p>
+
+          <Hotspots hotspots={hotspots} onOpen={openHotspot} />
         </aside>
       </section>
 
@@ -210,7 +239,7 @@ export default function GlobalView({ active = true, onSelectEvent }) {
                       const badge = TAGS[tagOf(e)].badge
                       return (
                         <li key={e.id}>
-                          <button type="button" className="cp-feed-item" onClick={() => selectFromTicker(e)} tabIndex={copy === 1 ? -1 : undefined}>
+                          <button type="button" className="cp-feed-item" onClick={() => onFocusEvent(e)} tabIndex={copy === 1 ? -1 : undefined}>
                             <i className="cp-dot" style={{ background: SEVERITY_COLORS[e.severity] }} />
                             <em className="cp-feed-layer">{LAYER_BY_ID[layerOf(e)]?.label}</em>
                             <strong>{e.title}</strong>

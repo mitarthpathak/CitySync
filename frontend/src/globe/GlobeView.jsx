@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import TagBadge from '../shared/TagBadge'
-
-const API_BASE = (import.meta.env.VITE_API_BASE || 'http://localhost:3000').replace(/\/$/, '')
+import { API_BASE } from '../lib/api.js'
 
 /**
- * feat/globe's integration point (see docs/CONTRACT.md). Stub: reads the
+ * feat/globe's integration point (see docs/CONTRACT.md). Reads the
  * /api/globe envelope and renders it plainly, honesty tag included.
  * `onOpenLocal` is called when this view wants to hand off to LocalView - wire
  * that up for real once both sides have actual content.

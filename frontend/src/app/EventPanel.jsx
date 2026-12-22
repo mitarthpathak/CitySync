@@ -1,24 +1,12 @@
-import { useEffect, useRef } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ExternalLink, X } from 'lucide-react'
+import { ExternalLink, MapPin, X } from 'lucide-react'
 import { colorOf, nameOf } from '../lib/severity.js'
-import { LAYER_BY_ID, TAGS, layerOf, safeUrl, tagOf } from '../lib/layers.js'
+import { TAGS, layerLabel, layerOf, safeUrl, tagOf } from '../lib/layers.js'
+import { rawRows } from '../lib/rawFields.js'
 import { formatAbsolute, formatAgo } from '../lib/time.js'
+import { useDialog } from '../lib/useDialog.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
 import { useIsMobile } from './useIsMobile.js'
-
-const FOCUSABLE = 'a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'
-
-const humanize = (key) =>
-  key.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
-
-const humanizeValue = (value) => {
-  if (value === null || value === undefined) return '—'
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
-  if (typeof value === 'number') return String(value)
-  if (typeof value === 'string') return value
-  return JSON.stringify(value, null, 2)
-}
 
 /** A list of { title, url } items (GDELT articles) as real, safe links. */
 function LinkList({ items }) {
@@ -38,41 +26,32 @@ function LinkList({ items }) {
   )
 }
 
-const isLinkList = (value) => Array.isArray(value) && value.length > 0 && value.every((v) => v && typeof v === 'object' && typeof v.url === 'string')
-
 /** Plain-language rendering of an event's `raw` object: one row per field. */
 function RawFields({ raw }) {
-  const entries = Object.entries(raw ?? {})
-  if (entries.length === 0) return <p className="cp-panel-empty">No extra details for this event.</p>
+  const rows = rawRows(raw, formatAbsolute)
+  if (rows.length === 0) return <p className="cp-panel-empty">No extra details for this event.</p>
   return (
     <dl className="cp-panel-raw">
-      {entries.map(([key, value]) => {
-        if (isLinkList(value)) {
-          return (
-            <div key={key}>
-              <dt>{humanize(key)}</dt>
-              <dd><LinkList items={value} /></dd>
-            </div>
-          )
-        }
-        if (Array.isArray(value) && value.every((v) => typeof v === 'string')) value = value.join('; ')
-        const text = humanizeValue(value)
-        const multiline = text.includes('\n')
-        return (
-          <div key={key}>
-            <dt>{humanize(key)}</dt>
-            <dd>{multiline ? <pre>{text}</pre> : text}</dd>
-          </div>
-        )
-      })}
+      {rows.map(({ key, label, text, links }) => (
+        <div key={key}>
+          <dt>{label}</dt>
+          <dd>{links ? <LinkList items={links} /> : text.includes('\n') ? <pre>{text}</pre> : text}</dd>
+        </div>
+      ))}
     </dl>
   )
 }
 
-function ScoreBars({ raw }) {
-  const scores = [['Hazard', raw?.hazard_score], ['Exposure', raw?.exposure_score], ['Impact', raw?.impact], ['Confidence', raw?.confidence_score]]
-  if (!scores.some(([, value]) => Number.isFinite(value))) return null
-  return <div className="cp-score-bars">{scores.map(([label, value]) => <div key={label}><span>{label} <b>{Math.min(100, Math.round(value || 0))}</b></span><i><em style={{ width: `${Math.min(100, Math.max(0, value || 0))}%` }} /></i></div>)}</div>
+/** 0-100 bars, for a ward's scores. */
+function ScoreBars({ scores }) {
+  if (!scores) return null
+  return (
+    <div className="cp-score-bars">
+      {Object.entries(scores).map(([label, value]) => (
+        <div key={label}><span>{label} <b>{value}</b></span><i><em style={{ width: `${value}%` }} /></i></div>
+      ))}
+    </div>
+  )
 }
 
 /** The event's honest trust tag. Non-live data gets a loud badge; live data a quiet one. */
@@ -85,53 +64,15 @@ function TagBadge({ event }) {
 /**
  * Shared slide-in detail panel for both the global and local views.
  *
- *   <EventPanel event={selectedEvent} onClose={() => setSelectedEvent(null)} />
+ *   <EventPanel event={selectedEvent} onClose={close} onOpenLocal={(event) => ...} />
  *
- * Renders nothing while `event` is null; internally owns its own enter/exit animation,
- * so the parent only needs to hold the `selectedEvent` state.
+ * Renders nothing while `event` is null; owns its own enter/exit animation, so the parent only
+ * holds the `selectedEvent` state. `onOpenLocal` is optional: it adds the "neighbourhood" button.
  */
-export default function EventPanel({ event, onClose }) {
+export default function EventPanel({ event, onClose, onOpenLocal }) {
   const reduced = useReducedMotion()
   const mobile = useIsMobile()
-  const panelRef = useRef(null)
-  const returnFocusTo = useRef(null)
-
-  // Focus management: remember what had focus, move into the panel, trap Tab, restore on close.
-  useEffect(() => {
-    if (!event) return undefined
-    returnFocusTo.current = document.activeElement
-    const panel = panelRef.current
-    const focusFirst = () => panel?.querySelector(FOCUSABLE)?.focus()
-    const raf = requestAnimationFrame(focusFirst)
-
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        onClose()
-        return
-      }
-      if (e.key !== 'Tab' || !panelRef.current) return
-      const items = Array.from(panelRef.current.querySelectorAll(FOCUSABLE))
-      if (items.length === 0) return
-      const first = items[0]
-      const last = items[items.length - 1]
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault()
-        last.focus()
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault()
-        first.focus()
-      }
-    }
-    document.addEventListener('keydown', onKeyDown, true)
-
-    return () => {
-      cancelAnimationFrame(raf)
-      document.removeEventListener('keydown', onKeyDown, true)
-      const el = returnFocusTo.current
-      if (el && document.contains(el)) el.focus()
-    }
-  }, [event, onClose])
+  const panelRef = useDialog(Boolean(event), onClose)
 
   const sourceHref = event ? safeUrl(event.sourceUrl) : null
   const transition = reduced ? { duration: 0 } : { duration: 0.34, ease: [0.4, 0, 0.2, 1] }
@@ -171,9 +112,11 @@ export default function EventPanel({ event, onClose }) {
             </header>
 
             <div className="cp-panel-badges">
-              <span className="cp-chip-severity" style={{ '--chip-color': colorOf(event.severity) }}>
-                <i />Severity {event.severity} · {nameOf(event.severity)}
-              </span>
+              {event.type !== 'ward' && (
+                <span className="cp-chip-severity" style={{ '--chip-color': colorOf(event.severity) }}>
+                  <i /><span>Severity {event.severity} · {nameOf(event.severity)}</span>
+                </span>
+              )}
               <TagBadge event={event} />
             </div>
             {tagOf(event) === 'MEDIA_REPORTED' && (
@@ -181,6 +124,10 @@ export default function EventPanel({ event, onClose }) {
             )}
             {tagOf(event) === 'SIMULATED' && (
               <p className="cp-panel-note">Simulated or mock data. Not a real measurement.</p>
+            )}
+
+            {onOpenLocal && (
+              <button type="button" className="cp-locbtn cp-panel-local" onClick={() => onOpenLocal(event)}><MapPin />Open the local view here</button>
             )}
 
             <dl className="cp-panel-meta">
@@ -197,12 +144,14 @@ export default function EventPanel({ event, onClose }) {
               </div>
               <div>
                 <dt>Layer</dt>
-                <dd>{LAYER_BY_ID[layerOf(event)]?.label ?? layerOf(event)}</dd>
+                <dd>{layerLabel(layerOf(event))}</dd>
               </div>
-              <div>
-                <dt>When</dt>
-                <dd>{formatAgo(event.timestamp)} <span>({formatAbsolute(event.timestamp)})</span></dd>
-              </div>
+              {event.timestamp && (
+                <div>
+                  <dt>{tagOf(event) === 'REAL_STATIC' ? 'Data from' : 'When'}</dt>
+                  <dd>{formatAgo(event.timestamp)} <span>({formatAbsolute(event.timestamp)})</span></dd>
+                </div>
+              )}
               <div>
                 <dt>Coordinates</dt>
                 <dd>
@@ -210,7 +159,7 @@ export default function EventPanel({ event, onClose }) {
                   <a
                     href={`https://www.openstreetmap.org/?mlat=${event.lat}&mlon=${event.lng}#map=13/${event.lat}/${event.lng}`}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noreferrer noopener"
                     className="cp-panel-maplink"
                   >
                     Open map <ExternalLink />
@@ -220,7 +169,7 @@ export default function EventPanel({ event, onClose }) {
             </dl>
 
             <p className="cp-label cp-panel-rawlabel">Details</p>
-            <ScoreBars raw={event.raw} />
+            <ScoreBars scores={event.raw?.scores} />
             <RawFields raw={event.raw} />
           </motion.div>
         </div>

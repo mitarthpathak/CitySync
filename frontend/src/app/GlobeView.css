@@ -90,6 +90,9 @@
 .gv-status[data-status='live'] i { background: var(--gv-green); }
 .gv-status[data-status='offline'] i { background: var(--gv-red); }
 
+/* ---- live camera position ---- */
+.gv-coords { position: absolute; top: 20px; left: 16px; z-index: 2; font-size: 10px; letter-spacing: 0.1em; color: var(--gv-muted); font-variant-numeric: tabular-nums; pointer-events: none; }
+
 /* ---- hover tooltip (globe.gl renders it as HTML inside the root) --------------- */
 .gv-root .float-tooltip-kap {
   max-width: 260px;
