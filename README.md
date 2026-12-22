@@ -1,25 +1,41 @@
-# CitySync backend
+# CitySync
 
-Node.js + Express (plain JavaScript, CommonJS) API that fuses several civic data feeds into one normalized event stream, with a global vs local (Amer, Jaipur) geo-filter. No API keys, no accounts.
+Live civic signals (earthquakes, weather, air quality, official alerts, river forecasts, news) fused into one event stream, shown on a 3D globe and as an "area pulse" for any place on Earth. Every datum says how real it is: live, static, media-reported, estimated or simulated.
+
+This folder is the Node.js + Express backend (plain JavaScript, CommonJS). The web app is in `frontend/`. No API key or account is needed; optional keys add sources (see `.env.example`).
 
 ## Run
 
-Requires Node 18 or newer (uses the built-in `fetch`).
+Development, with Node 20.19 or newer:
 
 ```bash
 npm install
-npm start
+npm start                  # API on http://localhost:3000
 ```
-
-The API is now on http://localhost:3000. Try:
 
 ```bash
-curl "http://localhost:3000/events"               # everything (global)
-curl "http://localhost:3000/events?scope=local"   # within 15 km of Amer
-curl "http://localhost:3000/health"
+cd frontend
+npm install
+npm run dev                # app on http://localhost:5173
 ```
 
-Both `PORT` and `USE_MOCK` are optional. To change them, copy `.env.example` to `.env` or set them in the shell.
+One process for everything (the server also serves the built app):
+
+```bash
+npm install
+npm --prefix frontend install
+npm run build
+npm start                  # app and API on http://localhost:3000
+```
+
+Tests need no network:
+
+```bash
+npm test
+npm --prefix frontend test
+```
+
+Every setting is optional. To change one, copy `.env.example` to `.env` or set it in the shell. Behind a reverse proxy set `TRUST_PROXY=1`, or all visitors share one rate limit.
 
 ## Offline / demo mode
 
@@ -41,11 +57,43 @@ Or put `USE_MOCK=true` in `.env`. In this mode the server serves only `events.js
 
 ## Endpoints
 
-Both endpoints answer from an in-memory cache that a background scheduler keeps fresh. **No HTTP request ever triggers an upstream call** (the Amer simulator is generated locally per request; it has no upstream).
+Everything answers from an in-memory cache that a background scheduler keeps fresh. A request never waits for an upstream call. The one thing a request can start is a background Open-Meteo fetch for a point nobody has asked about yet (`/api/brief`, `/api/local`): the answer comes back at once with `pending: true`, and a new-points budget protects the upstream quota.
+
+| endpoint | returns |
+| --- | --- |
+| `GET /events` | JSON array of events, newest first |
+| `GET /events.geojson` | the same, as a GeoJSON FeatureCollection |
+| `GET /api/local` | everything about one area: pulse, brief, possible links, alerts, 49 h outlook |
+| `GET /api/globe` | areas where independent serious signals coincide |
+| `GET /api/brief` | one-line "now, next, what to do" for a point |
+| `GET /api/stream` | Server-Sent Events: tells clients which sources just changed |
+| `GET /api/sources` | the source registry with status and attribution (never a key) |
+| `GET /api/wards` | Jaipur ward polygons |
+| `GET /health` | per-source status report |
+
+Bad input gets a `400` that names the problem, an unknown path a JSON `404`, too many requests a `429` with `Retry-After`. Responses are compressed and carry an `ETag`, so polling an unchanged answer costs a bodyless `304`.
 
 ### `GET /events?scope=global|local&layers=a,b,c`
 
-Returns a JSON array of normalized events, newest first. `scope` defaults to `global`. `local` keeps events within 15 km (haversine) of Amer (26.9855, 75.8513). `layers` (optional) keeps only those layers, e.g. `layers=news,alerts,weather`. Valid layers: `earthquakes, weather, air_quality, news, alerts, climate, anomaly, simulated`. An unknown `scope` or layer gets a `400`.
+| parameter | meaning |
+| --- | --- |
+| `scope` | `global` (default) or `local` |
+| `lat`, `lng` | centre of the local scope; both or neither. Default: Amer (26.9855, 75.8513) |
+| `radius` | local radius in km, 1 to 100. Default 15 |
+| `layers` | keep only these layers (see the schema below) |
+| `minSeverity` | 1 to 5 |
+| `limit` | at most this many events |
+
+### `GET /api/local?lat=..&lng=..&radius=..&admin=..`
+
+In the envelope of `docs/CONTRACT.md`, tagged `ESTIMATED` because the pulse and the links are computed here. `admin` is the state or region name; official alerts that only name a state use it.
+
+- **pulse**: 0 to 100 with a level and the factors behind it. Each factor has a strength set by its severity and by how far its source can be trusted; they combine so one serious problem is enough and several small ones add up. Simulated events are never scored, and `hasData: false` says when there is nothing to judge by.
+- **insights**: "possible link" cards, e.g. rain forecast over a spot reported waterlogged before. Always worded as possible, with the evidence attached.
+- **alerts**: `covering` (the point is inside the warning's area) and `regional` (nearby, coverage unknown).
+- **conditions**: current weather and air, plus 24 h back and 24 h ahead.
+
+The pulse, links and thresholds are project heuristics (`lib/pulse.js`, `lib/insights.js`, `lib/heuristics.js`), not official warnings.
 
 ### `GET /health`
 
@@ -76,17 +124,18 @@ Returns a JSON array of normalized events, newest first. `scope` defaults to `gl
 
 A one-line "now + next hours + what to do" summary for a point (defaults to Amer), e.g.
 `Now: Partly cloudy, 31°C; Power outage reported in Kunda Village (simulated). Next: Heavy rain likely 5–7 PM (up to 85%). Kunda Village: finish power-dependent work and charge devices before 5 PM.`
-The response also carries the structured `now`, `next` and `actions` items. It is built from the cached local events plus an Open-Meteo hourly forecast for the point. That forecast is cached per ~5 km cell for 15 min. A request for a point that isn't cached yet starts a background fetch and returns `forecast.pending: true`, so poll again after a few seconds. Rain windows and heat/AQI thresholds are project heuristics (`lib/brief.js`), not official warnings.
+The response also carries the structured `now`, `next` and `actions` items. The forecast is cached per ~5 km cell. For a point that isn't cached yet the first answer has `forecast.pending: true`; ask again after a few seconds. Rain windows and heat/AQI thresholds are project heuristics, not official warnings.
 
 ## Event schema
 
-Every source normalizes into this shape. The last three fields were added; the original ten keep their meaning.
+Every source normalizes into this shape. The list of types and layers lives in `lib/event.js`.
 
 ```js
 {
   id: string,
   type: "earthquake" | "weather" | "air_quality" | "traffic" | "crowd" | "civic" | "event"
-      | "news" | "alert" | "climate" | "anomaly",
+      | "news" | "alert" | "climate" | "anomaly" | "waterlogging" | "exposure" | "flood"
+      | "rain_forecast" | "route" | "transit",
   title: string,
   lat: number, lng: number,
   timestamp: string,   // ISO 8601
@@ -94,9 +143,12 @@ Every source normalizes into this shape. The last three fields were added; the o
   source: string,
   isSimulated: boolean,
   raw: object,         // source-specific extras
-  layer: "earthquakes" | "weather" | "air_quality" | "news" | "alerts" | "climate" | "anomaly" | "simulated",
+  layer: "earthquakes" | "weather" | "air_quality" | "news" | "alerts" | "climate" | "anomaly" | "simulated"
+       | "waterlogging_risk" | "aqi_station" | "exposure" | "historical_baseline" | "traffic"
+       | "industrial_context" | "pois" | "flood_forecast" | "rain_forecast" | "transit" | "access_routes",
   tag: "REAL_LIVE" | "REAL_STATIC" | "MEDIA_REPORTED" | "ESTIMATED" | "SIMULATED",
-  sourceUrl: string | null
+  sourceUrl: string | null,
+  ward_id: string | null   // Jaipur ward, where known
 }
 ```
 
@@ -107,16 +159,24 @@ Every source normalizes into this shape. The last three fields were added; the o
 | key | source | layer / tag | refresh | severity rule |
 | --- | --- | --- | --- | --- |
 | usgs | USGS all-day GeoJSON | earthquakes / REAL_LIVE | 1 min | magnitude: <3 → 2, 3–4 → 3, 4–5 → 4, ≥5 → 5 |
-| weather | Open-Meteo forecast, Amer | weather / REAL_LIVE | 10 min | max of weather code and heat (≥35 °C 3, ≥40 °C 4) |
-| aq | Open-Meteo Air Quality, Amer | air_quality / REAL_LIVE | 10 min | US AQI ≤50 1, ≤100 2, ≤150 3, ≤200 4, else 5 |
-| cityWeather | Open-Meteo forecast, **48-city world grid in ONE request** (`config/world-cities.js`) | weather / REAL_LIVE | 10 min | same as `weather` |
-| cityAq | Open-Meteo Air Quality, same grid, ONE request | air_quality / REAL_LIVE | 10 min | same as `aq` |
+| weather | Open-Meteo forecast, Amer | weather / REAL_LIVE | 15 min | max of weather code and heat (≥35 °C 3, ≥40 °C 4) |
+| aq | Open-Meteo Air Quality, Amer | air_quality / REAL_LIVE | 30 min | US AQI ≤50 1, ≤100 2, ≤150 3, ≤200 4, else 5 |
+| cityWeather | Open-Meteo forecast, **49-city world grid in ONE request** (`config/world-cities.js`) | weather / REAL_LIVE | 30 min | same as `weather` |
+| cityAq | Open-Meteo Air Quality, same grid, ONE request | air_quality / REAL_LIVE | 60 min | same as `aq` |
 | gdelt | GDELT DOC 2.0 artlist, configurable queries (`lib/config.js` / `GDELT_QUERIES`) | news / MEDIA_REPORTED | 15 min | article volume + recency only, **capped at 3** |
 | sachet | NDMA SACHET RSS + CAP 1.2 XML (India) | alerts / REAL_LIVE | 15 min | CAP Extreme → 5, anything else issued → 4 |
+| wmoAlerts | WMO Severe Weather Information Centre | alerts / REAL_LIVE | 20 min | the issuing authority's own level |
+| gdacs | GDACS global disaster alerts | alerts / REAL_LIVE | 30 min | GDACS alert colour |
+| flood | Open-Meteo Flood (GloFAS), points in `config/river-points.js` | flood_forecast / ESTIMATED | 6 h | forecast peak against the recent mean; peaks under 50 m³/s ignored, peaks over 10 days out capped at 3 |
+| waterlogging | Jaipur spots reported waterlogged before, plus forecast rain | waterlogging_risk / MEDIA_REPORTED | 20 min | see `adapters/waterlogging.js` |
+| exposure, worldpop, jctslPtal, historical, context | static Jaipur imports (OSM, WorldPop, JCTSL-PTAL, ERA5) | REAL_STATIC | 24 h | context, not hazards |
+| waqi, tomtom, mappls, bhuvan, gee | **need a key** (see `.env.example`) | — | disabled without one | see each adapter |
 | nasaPower | NASA POWER daily point API (T2M, T2M_MAX, PRECTOTCORR), same grid | climate / REAL_STATIC | 24 h | max ≥35 °C 3, ≥40 °C 4; rain ≥20 mm 2, ≥50 3, ≥100 4 |
 | anomaly | Open-Meteo archive (ERA5): latest archived day vs same ±3-day window over the previous 10 years | anomaly / REAL_STATIC | 24 h | only if \|Δ\| ≥ 3 °C and \|z\| ≥ 1.75; z ≥ 2.5 → 3, ≥ 3.5 → 4 |
-| amer | built-in generator | simulated / SIMULATED | per request | see `adapters/amerSim.js` |
-| gee, mosdac, bhuvan, iudx | **planned stubs** in `connectors/`, no network code | — | disabled | — |
+| amer | built-in generator | simulated / SIMULATED | changes every 15 min | see `adapters/amerSim.js` |
+| mosdac, iudx | **planned stubs** in `connectors/`, no network code | — | disabled | — |
+
+Open-Meteo's free tier allows 10,000 calls a day and bills a multi-point request **per point**, which is why the city grid refreshes every 30 and 60 minutes. When the quota runs out the sources report it in `/health` and the app says the weather is unavailable instead of inventing it.
 
 Honesty rules the adapters follow:
 
@@ -128,7 +188,7 @@ Honesty rules the adapters follow:
 
 - Every source is an independent adapter on its own timer (`lib/normalize.js`). `Promise.allSettled` + per-source try/catch: a failing, slow or hanging source never blocks or sinks the others, and the server never exits because of one.
 - At startup every source first serves its `events.json` slice, then fetches live, so the globe is never blank during warm-up.
-- A failed refresh keeps serving the last good data for a grace period (flagged `stale`), then falls back to mock. Failed sources retry after 2 min (GDELT: 10 min, since retrying fast only extends its rate-limit penalty).
+- A failed refresh keeps serving the last good data for a grace period (flagged `stale`), then falls back to mock. Failed sources retry after 2 min, doubling up to 1 h while they keep failing.
 - Mock / backfilled events are never presented as real: forced `isSimulated: true`, tag `SIMULATED`, and a `(mock)` source suffix.
 
 ## Mock file
@@ -138,36 +198,31 @@ Honesty rules the adapters follow:
 ## Layout
 
 ```
-server.js              Express app, CORS, /events (+layers filter) and /health
-config/
-  world-cities.js      the 48-city world grid (edit freely)
+server.js              Express app: middleware, /events, /health, and the built frontend
+routes/                /api/local, /api/globe, /api/stream
+config/                world cities, river points
 adapters/              one independent module per source
-  usgs.js  weather.js  airQuality.js  amerSim.js      (original four)
-  cityGrid.js          world-grid weather + AQ, one request each
-  gdelt.js             GDELT news, rate-limited queue
-  sachet.js            NDMA SACHET RSS + CAP parser
-  nasaPower.js         NASA POWER daily climate (Tier 2)
-  anomaly.js           Open-Meteo archive anomalies (Tier 2)
-connectors/            planned, NOT integrated: GEE, MOSDAC, Bhuvan, IUDX stubs
+  pointConditions.js   weather + air for any point, on demand
+connectors/            sources that need a registered account (GEE, MOSDAC, Bhuvan, IUDX)
 lib/
-  normalize.js         background scheduler, per-source cache + status, fuse/scope/layers
+  normalize.js         background scheduler, per-source cache + status, scope and layers
   sources.js           source registry (key, layer, refresh interval, mock slice)
   event.js             schema: validation, builder, layer/tag defaults
-  gazetteer.js         place names -> coordinates (GDELT headlines, SACHET states)
-  mock.js              events.json loader (tags everything as simulated)
-  http.js              fetch wrappers (JSON / text) with timeouts + readable errors
-  geo.js  time.js  config.js
+  area.js              puts one area together from the modules below
+  pulse.js             the 0-100 score and its factors
+  insights.js          "possible link" rules
+  brief.js  rain.js    the now / next / do line, rain windows
+  areaAlerts.js        which official alerts cover a point
+  hotspots.js          where independent serious signals coincide
+  heuristics.js        every threshold and weight used by the above
+  pointCache.js        per-cell cache with a budget for new points
+  params.js            query validation     rateLimit.js  per-client limit
+  hazards.js  gazetteer.js  mock.js  http.js  geo.js  time.js  config.js
+scripts/               rebuild the static Jaipur data
+test/                  node:test suites, no network
 events.json            mock data
 ```
 
 ## Frontend
 
-The web app lives in `frontend/` (Vite + React). It is a separate project with its own `package.json`:
-
-```bash
-cd frontend
-npm install
-npm run dev        # http://localhost:5173
-```
-
-See `frontend/README.md` for the routes, the `GlobeView` component (the 3D globe, fed by this API), and what is still demo data.
+The web app lives in `frontend/` (Vite + React), a separate project with its own `package.json`. See `frontend/README.md`.
