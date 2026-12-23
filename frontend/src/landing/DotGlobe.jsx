@@ -4,16 +4,15 @@ import { colorOf } from '../lib/severity.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
 
 const RAD = Math.PI / 180
-const POINTS = 7200 // spread over the whole sphere; only those on land are kept
 const FRAME_MS = 24
 const IDLE_SPIN = 5 // degrees a second
 const HANDS_OFF_MS = 2600 // after a drag, before the globe goes back to following events
 
-/** Evenly spaced land points (a Fibonacci sphere), with their trigonometry done once. */
-function landDots() {
+/** `count` points spread evenly over the sphere (Fibonacci), those on land kept, their trigonometry done once. */
+function landDots(count) {
   const dots = []
-  for (let i = 0; i < POINTS; i++) {
-    const sin = 1 - (2 * (i + 0.5)) / POINTS
+  for (let i = 0; i < count; i++) {
+    const sin = 1 - (2 * (i + 0.5)) / count
     const lng = ((i * 137.50776405) % 360) - 180
     if (isLand(Math.asin(sin) / RAD, lng)) dots.push([sin, Math.sqrt(1 - sin * sin), Math.sin(lng * RAD), Math.cos(lng * RAD)])
   }
@@ -37,13 +36,14 @@ export default function DotGlobe({ events, index }) {
   useEffect(() => {
     const canvas = ref.current
     const g = canvas.getContext('2d')
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const dpr = Math.min(window.devicePixelRatio || 1, canvas.clientWidth > 700 ? 1.5 : 2)
     const size = canvas.clientWidth
     canvas.width = canvas.height = size * dpr
     g.scale(dpr, dpr)
     const c = size / 2
     const R = size * 0.4
-    const dots = landDots()
+    const count = size > 700 ? 26000 : 7200 // a larger planet shows a finer grain
+    const dots = landDots(count)
     let lng = 40
     let lat = 18
     let spin = 0 // left over from a flick, degrees a second
@@ -75,7 +75,7 @@ export default function DotGlobe({ events, index }) {
       g.stroke()
 
       g.fillStyle = '#a9c4ff'
-      const r = R * 0.0112
+      const r = R * 0.0112 * Math.sqrt(7200 / count)
       for (const dot of dots) {
         const [x, y, z] = project(dot, view)
         if (z <= 0.02) continue

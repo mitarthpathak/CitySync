@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { motion, useMotionValueEvent, useScroll, useTransform } from 'framer-motion'
-import { Activity, Check, ChevronDown, ChevronRight, Clock3, Database, ListChecks, MapPin, Share2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Database, MapPin } from 'lucide-react'
 import AreaAlerts from '../app/AreaAlerts.jsx'
 import LocalMap from '../app/LocalMap.jsx'
-import { LayerChips } from '../app/LocalView.jsx'
-import { Breakdown, LEVELS } from '../app/PulseCard.jsx'
+import LayerChips from '../app/LayerChips.jsx'
+import { Breakdown, LEVELS } from '../app/PulseWhy.jsx'
 import SignalFeed from '../app/SignalFeed.jsx'
 import { useLocalModel } from '../app/useLocalModel.js'
 import { LOCATIONS, RADII_KM } from '../config/locations.config.js'
@@ -13,64 +13,18 @@ import { skyOf } from '../lib/sky.js'
 import { thump, tick } from '../lib/haptics.js'
 import { formatAgo } from '../lib/time.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
-import Bento from './Bento.jsx'
-import LinkCards from './LinkCards.jsx'
+import Bento from '../scene/Bento.jsx'
+import Brief from '../scene/Brief.jsx'
+import LinkCards from '../scene/LinkCards.jsx'
 import MobileOutlook from './MobileOutlook.jsx'
-import PulseOrb from './PulseOrb.jsx'
-import Sky from './Sky.jsx'
-import { useThemeColor } from './useThemeColor.js'
+import PulseOrb from '../scene/PulseOrb.jsx'
+import Rise from '../scene/Rise.jsx'
+import ShareButton from '../scene/ShareButton.jsx'
+import Sky from '../scene/Sky.jsx'
+import { useThemeColor } from '../scene/useThemeColor.js'
 
 const SWIPE_PX = 60
 const SWIPE_VELOCITY = 380
-
-/** Rises into place the first time it is scrolled to. */
-function Rise({ children, className }) {
-  const reduced = useReducedMotion()
-  return (
-    <motion.div className={className} initial={reduced ? false : { opacity: 0, y: 34 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '0px 0px -8% 0px' }} transition={{ type: 'spring', stiffness: 130, damping: 20 }}>
-      {children}
-    </motion.div>
-  )
-}
-
-function ShareButton({ text }) {
-  const [done, setDone] = useState(false)
-  useEffect(() => {
-    if (!done) return undefined
-    const timer = setTimeout(() => setDone(false), 2000)
-    return () => clearTimeout(timer)
-  }, [done])
-  const share = async () => {
-    const url = window.location.href
-    try {
-      if (navigator.share) { await navigator.share({ title: 'CitySync', text, url }); return }
-      await navigator.clipboard.writeText(url)
-      setDone(true)
-    } catch (err) {
-      if (err?.name !== 'AbortError') window.prompt('Copy this link', url)
-    }
-  }
-  return <button type="button" className="mb-glassbtn" onClick={share} aria-label={done ? 'Link copied' : 'Share this place'}>{done ? <Check /> : <Share2 />}</button>
-}
-
-function Brief({ brief }) {
-  const rows = [
-    ['Now', Activity, brief.now.slice(0, 4).map((i) => i.text)],
-    ['Next', Clock3, brief.next.slice(0, 3).map((i) => i.text)],
-    ['Do', ListChecks, brief.actions.slice(0, 3)],
-  ].filter(([, , items]) => items.length)
-  if (!rows.length) return null
-  return (
-    <section className="mb-card mb-brief" aria-label="Brief">
-      {rows.map(([title, Icon, items]) => (
-        <div key={title}>
-          <i><Icon /></i>
-          <div><h3>{title}</h3><ul>{items.map((text) => <li key={text}>{text}</li>)}</ul></div>
-        </div>
-      ))}
-    </section>
-  )
-}
 
 /** One place on a phone: its sky, its pulse, then everything behind that verdict. */
 export default function MobileLocal({ location, radiusKm, onLocationChange, onRadiusChange, onSelectEvent, onOpenSearch, onOpenSources }) {

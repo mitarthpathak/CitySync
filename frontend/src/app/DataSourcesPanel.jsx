@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useIsMobile } from './useIsMobile.js'
+import { useIsMobile } from '../lib/useMediaQuery.js'
 import { useSheetDrag } from '../lib/useSheetDrag.js'
 import { ExternalLink, X } from 'lucide-react'
 import { apiUrl } from '../lib/api.js'

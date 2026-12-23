@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useElementSize } from '../lib/useElementSize.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
 
 const FRAME_MS = 33 // 30 frames a second is smooth enough here and half the battery
@@ -21,21 +22,22 @@ function blobSprite(rgb) {
 
 function createScene({ kind, phase }, w, h) {
   const dark = phase !== 'day'
+  const more = Math.min(3, Math.max(1, (w * h) / 420_000)) // a desktop sky holds more than a phone's
   const clear = kind === 'clear'
   const cloudy = kind !== 'clear'
-  const stars = phase === 'day' ? [] : list(clear ? (phase === 'night' ? 110 : 40) : 18, () => ({ x: rand(0, w), y: rand(0, h * 0.62), r: rand(0.4, 1.5), p: rand(0, 6.3), s: rand(0.5, 1.8) }))
+  const stars = phase === 'day' ? [] : list(more * (clear ? (phase === 'night' ? 110 : 40) : 18), () => ({ x: rand(0, w), y: rand(0, h * 0.62), r: rand(0.4, 1.5), p: rand(0, 6.3), s: rand(0.5, 1.8) }))
   const puff = blobSprite(dark ? '150,160,200' : '255,255,255')
   const clouds = cloudy ? list(kind === 'fog' ? 9 : 8, (_, i) => ({ x: rand(-0.3, 1) * w, y: (kind === 'fog' ? rand(0.12, 0.95) : rand(-0.06, 0.34)) * h, w: rand(0.9, 1.7) * w, h: rand(0.1, 0.24) * h, v: rand(4, 13) * (i % 2 ? 1 : -1), a: kind === 'fog' ? rand(0.1, 0.2) : rand(0.12, 0.26) })) : []
   const wet = kind === 'rain' || kind === 'storm'
-  const drops = wet ? list(120, () => ({ x: rand(0, w * 1.2), y: rand(0, h), z: rand(0.4, 1) })) : []
-  const flakes = kind === 'snow' ? list(80, () => ({ x: rand(0, w), y: rand(0, h), z: rand(0.3, 1), p: rand(0, 6.3) })) : []
+  const drops = wet ? list(120 * more, () => ({ x: rand(0, w * 1.2), y: rand(0, h), z: rand(0.4, 1) })) : []
+  const flakes = kind === 'snow' ? list(80 * more, () => ({ x: rand(0, w), y: rand(0, h), z: rand(0.3, 1), p: rand(0, 6.3) })) : []
   const sun = phase === 'night' ? null : blobSprite(phase === 'day' ? '255,236,180' : '255,170,110')
   let flashAt = rand(4, 8)
 
   return (g, t, dt) => {
     g.clearRect(0, 0, w, h)
     if (sun) {
-      const size = w * (1.25 + 0.05 * Math.sin(t * 0.6))
+      const size = Math.min(w, h * 1.1) * (1.25 + 0.05 * Math.sin(t * 0.6))
       const y = phase === 'day' ? h * 0.06 : h * 0.6
       g.globalAlpha = (clear ? 0.62 : 0.24)
       g.drawImage(sun, w * 0.82 - size / 2, y - size / 2, size, size)
@@ -84,12 +86,14 @@ export default function Sky({ sky, active }) {
   const ref = useRef(null)
   const reduced = useReducedMotion()
   const { kind, phase, colors } = sky
+  const { width, height } = useElementSize(ref)
   useEffect(() => {
+    if (!width) return undefined
     const canvas = ref.current
     const g = canvas.getContext('2d')
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5)
-    const w = canvas.clientWidth
-    const h = canvas.clientHeight
+    const w = width
+    const h = height
     canvas.width = w * dpr
     canvas.height = h * dpr
     g.scale(dpr, dpr)
@@ -110,7 +114,7 @@ export default function Sky({ sky, active }) {
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [kind, phase, active, reduced])
+  }, [kind, phase, active, reduced, width, height])
   return (
     <div className="mb-sky" aria-hidden="true">
       <i key={colors.join()} style={{ background: `linear-gradient(180deg, ${colors[0]}, ${colors[1]} 52%, ${colors[2]})` }} />

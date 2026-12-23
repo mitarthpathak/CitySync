@@ -1,9 +1,8 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import LandingPage from './landing/LandingPage.jsx'
 
-// AppShell pulls in framer-motion, leaflet and the globe; load it on demand so the
-// landing page's bundle stays free of all three.
+// Each screen is its own download: the front page needs neither leaflet nor the globe.
+const LandingPage = lazy(() => import('./landing/LandingPage.jsx'))
 const AppShell = lazy(() => import('./app/AppShell.jsx'))
 
 // docs/CONTRACT.md's demo harness - not linked from the app, load on demand too.
@@ -27,7 +26,7 @@ export default function App() {
   return (
     <>
       <ScrollToTop />
-      <Suspense fallback={null}>
+      <Suspense fallback={<div className="ml-wait" />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
           {/* Both views live inside one AppShell (state, not a route swap) so the globe never

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { X } from 'lucide-react'
 import MenuSheet from './MenuSheet.jsx'
 import MobileGlobal from './MobileGlobal.jsx'
 import MobileLocal from './MobileLocal.jsx'
 import TabBar from './TabBar.jsx'
-import { useThemeColor } from './useThemeColor.js'
+import LocateToast from '../scene/LocateToast.jsx'
+import { useThemeColor } from '../scene/useThemeColor.js'
 
 /**
  * The phone layout: one screen at a time, a tab bar under the thumb, details in sheets. AppShell
@@ -30,12 +30,7 @@ export default function MobileShell({ view, feed, focus, location, radiusKm, myL
         <MobileLocal location={location} radiusKm={radiusKm} onLocationChange={onLocationChange} onRadiusChange={onRadiusChange} onSelectEvent={onSelectEvent} onOpenSearch={onOpenSearch} onOpenSources={onOpenSources} />
       )}
       <TabBar view={view} menuOpen={menuOpen} onSearch={onOpenSearch} onMenu={() => setMenuOpen(true)} />
-      {(myLocation.locating || myLocation.note) && (
-        <p className="mb-toast" role="status">
-          <span>{myLocation.locating ? 'Finding you…' : myLocation.note}</span>
-          {myLocation.note && <button type="button" onClick={myLocation.dismissNote} aria-label="Dismiss"><X /></button>}
-        </p>
-      )}
+      <LocateToast {...myLocation} />
       <MenuSheet open={menuOpen} onClose={closeMenu} onLocate={myLocation.locate} onOpenSources={onOpenSources} />
       {children}
     </div>

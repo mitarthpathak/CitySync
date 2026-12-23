@@ -1,24 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { animate, motion, useInView, useScroll, useSpring } from 'framer-motion'
-import { Link } from 'react-router-dom'
+import { animate, motion, useInView } from 'framer-motion'
 import { useReducedMotion } from '../lib/useReducedMotion'
 
 /** Calm, "expo-out" ease used across the landing page's motion — never bouncy. */
 export const EASE = [0.16, 1, 0.3, 1]
 
-/** react-router's <Link>, motion-wrapped, so CTAs can get whileHover/whileTap. */
-export const MotionLink = motion.create(Link)
-
 function resolveTag(as) {
   return typeof as === 'string' ? motion[as] : as
 }
 
-// Only the properties actually requested end up in the animated `initial`/`animate`
-// targets. This matters because Framer Motion manages the whole `transform` (or
-// `filter`) inline style once a key like `y` or `blur` is present at all — even at 0 —
-// which would otherwise silently clobber an element's own CSS-driven transform (e.g.
-// the hero's scroll-scrubbed positioning, or `.pulse-stage`'s `translateY(-50%)`
-// centering). Omitting unused keys entirely keeps those elements untouched.
+// Only what was asked for: once framer-motion sees a `y`, even 0, it takes over the element's whole
+// transform and any CSS one is lost.
 function fadeTargets(y, blur) {
   const from = { opacity: 0 }
   const to = { opacity: 1 }
@@ -27,35 +19,7 @@ function fadeTargets(y, blur) {
   return [from, to]
 }
 
-/**
- * One-time, mount-triggered entrance (blur + rise + fade). Used only for what's
- * already on screen at first paint (hero, nav) — never scroll-triggered, so it
- * naturally never replays when the user scrolls back up. `as` picks the rendered
- * element/component (default "div"), so it can replace an existing tag in place
- * instead of adding a wrapper.
- */
-export function EntryFade({ children, delay = 0, duration = 1.4, y = 26, blur = 16, className, as = 'div', ...rest }) {
-  const reduced = useReducedMotion()
-  const Tag = resolveTag(as)
-  const [from, to] = fadeTargets(y, blur)
-  return (
-    <Tag
-      className={className}
-      initial={reduced ? false : from}
-      animate={to}
-      transition={{ duration: reduced ? 0 : duration, delay: reduced ? 0 : delay, ease: EASE }}
-      {...rest}
-    >
-      {children}
-    </Tag>
-  )
-}
-
-/**
- * Drop-in replacement for the old bare IntersectionObserver `Reveal` — same call
- * sites (`<Reveal>`, `<Reveal className="...">`), now Framer Motion powered and
- * blur-aware. Fires once, ~20-25% into the viewport, and never re-hides.
- */
+/** Rises out of a blur the first time a quarter of it is on screen, and never hides again. */
 export function Reveal({ children, className = '', y = 46, blur = 12, delay = 0, amount = 0.25, as = 'div', ...rest }) {
   const reduced = useReducedMotion()
   const Tag = resolveTag(as)
@@ -71,66 +35,6 @@ export function Reveal({ children, className = '', y = 46, blur = 12, delay = 0,
     >
       {children}
     </Tag>
-  )
-}
-
-const staggerContainer = (stagger, delay) => ({
-  hidden: {},
-  visible: { transition: { staggerChildren: stagger, delayChildren: delay } },
-})
-
-/** Wraps a group (card grid, alternating row) whose children are `<StaggerItem>`s. */
-export function StaggerGroup({ children, className, stagger = 0.2, delay = 0, amount = 0.25, ...rest }) {
-  const reduced = useReducedMotion()
-  return (
-    <motion.div
-      className={className}
-      initial={reduced ? false : 'hidden'}
-      whileInView="visible"
-      viewport={{ once: true, amount }}
-      variants={reduced ? undefined : staggerContainer(stagger, delay)}
-      {...rest}
-    >
-      {children}
-    </motion.div>
-  )
-}
-
-/** A single staggered child of `<StaggerGroup>`. `x` lets a side-by-side visual slide in from its own side. */
-export function StaggerItem({ children, className, y = 36, x = 0, blur = 0, as = 'div', ...rest }) {
-  const reduced = useReducedMotion()
-  const Tag = resolveTag(as)
-  const hidden = {}
-  const visible = { opacity: 1, transition: { duration: reduced ? 0 : 1, ease: EASE } }
-  if (!reduced) {
-    hidden.opacity = 0
-    if (y) { hidden.y = y; visible.y = 0 }
-    if (x) { hidden.x = x; visible.x = 0 }
-    if (blur) { hidden.filter = `blur(${blur}px)`; visible.filter = 'blur(0px)' }
-  } else {
-    hidden.opacity = 1
-  }
-  return (
-    <Tag className={className} variants={{ hidden, visible }} {...rest}>
-      {children}
-    </Tag>
-  )
-}
-
-/** Slim fixed bar at the very top of the page tracking overall scroll progress. */
-export function ScrollProgressBar() {
-  const reduced = useReducedMotion()
-  const { scrollYProgress } = useScroll()
-  const scaleX = useSpring(scrollYProgress, { stiffness: 200, damping: 40, restDelta: 0.001 })
-  if (reduced) return null
-  return (
-    <motion.div
-      aria-hidden="true"
-      style={{
-        position: 'fixed', top: 0, left: 0, right: 0, height: 2, zIndex: 60,
-        background: 'var(--accent)', transformOrigin: '0% 50%', scaleX,
-      }}
-    />
   )
 }
 

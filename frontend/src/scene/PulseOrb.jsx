@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useInView } from 'framer-motion'
-import { LEVELS, UNKNOWN } from '../app/PulseCard.jsx'
+import { LEVELS, UNKNOWN } from '../app/PulseWhy.jsx'
 import { heartbeat } from '../lib/haptics.js'
 import CountUp from './CountUp.jsx'
 

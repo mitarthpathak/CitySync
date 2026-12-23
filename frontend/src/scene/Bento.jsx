@@ -1,5 +1,5 @@
 import { AirVent, Car, CloudRain, Droplets, Sunrise, Thermometer, Wind, Zap } from 'lucide-react'
-import { incidentTile, trafficTile } from '../app/Tiles.jsx'
+import { incidentTile, trafficTile } from '../app/areaTiles.js'
 import { placeTime } from '../lib/hours.js'
 import { sunTimes } from '../lib/sky.js'
 
@@ -43,7 +43,7 @@ function SunCard({ location, offsetSec }) {
 }
 
 /** The readings, each drawn the way it is thought about: a scale, a range, bars, a path. */
-export default function Bento({ location, area, events, onSelectEvent }) {
+export default function Bento({ location, area, events, onSelectEvent, children }) {
   const { weather, air, hours = [], utcOffsetSeconds } = area?.conditions ?? {}
   const now = weather?.current
   const aqi = air?.current
@@ -115,6 +115,7 @@ export default function Bento({ location, area, events, onSelectEvent }) {
         <span className="mb-tile-value">{incidents.value}</span>
         <span className="mb-tile-note">{incidents.sub}</span>
       </Card>
+      {children}
     </section>
   )
 }

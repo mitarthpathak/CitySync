@@ -7,7 +7,7 @@ import { rawRows } from '../lib/rawFields.js'
 import { formatAbsolute, formatAgo } from '../lib/time.js'
 import { useDialog } from '../lib/useDialog.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
-import { useIsMobile } from './useIsMobile.js'
+import { useIsMobile } from '../lib/useMediaQuery.js'
 
 /** A list of { title, url } items (GDELT articles) as real, safe links. */
 function LinkList({ items }) {
@@ -132,7 +132,7 @@ export default function EventPanel({ event, onClose, onOpenLocal }) {
             )}
 
             {onOpenLocal && (
-              <button type="button" className="cp-locbtn cp-panel-local" onClick={() => onOpenLocal(event)}><MapPin />Open the local view here</button>
+              <button type="button" className="cp-panel-local" onClick={() => onOpenLocal(event)}><MapPin />Open the local view here</button>
             )}
 
             <dl className="cp-panel-meta">

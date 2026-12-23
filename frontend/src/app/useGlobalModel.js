@@ -4,7 +4,6 @@ import { LAYER_BY_ID, LAYER_IDS, layerOf, layerStatuses, tagOf } from '../lib/la
 import { readStored, writeStored } from '../lib/storage.js'
 
 const PREFS_KEY = 'cp.globeLayers'
-const TICKER_SIZE = 16
 const DECK_SIZE = 14
 export const STATUS_TEXT = { live: 'live', mock: 'mock data (source down)', down: 'source down', none: 'no source yet' }
 
@@ -54,16 +53,12 @@ export function useGlobalModel(feed, active) {
 
   const setMinSeverity = (n) => setPrefs((p) => ({ ...p, minSeverity: n }))
 
-  // Ticker: newest events across enabled layers, interleaved one layer at a time so a chatty
-  // source (the simulator stamps every event "now") can't crowd out everything else.
-  const ticker = useMemo(() => interleave(visible, (a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp), TICKER_SIZE), [visible])
   // Deck: what is worth looking at first. Real signals only, the most serious of each layer.
   const deck = useMemo(
     () => interleave(visible.filter((e) => !['SIMULATED', 'REAL_STATIC'].includes(tagOf(e))), (a, b) => b.severity - a.severity || Date.parse(b.timestamp) - Date.parse(a.timestamp), DECK_SIZE),
     [visible],
   )
 
-  // Real numbers only (this rail used to show placeholder figures).
   const stats = useMemo(() => {
     const cities = new Set()
     const countries = new Set()
@@ -81,5 +76,5 @@ export function useGlobalModel(feed, active) {
   }, [allEvents, visible, counts.alerts])
   const realSources = health.sources ? Object.values(health.sources).filter((s) => s.status !== 'disabled' && !s.simulated && !s.static).length : null
 
-  return { allEvents, visible, layers, toggleLayer, minSeverity, setMinSeverity, counts, statuses, ticker, deck, stats, health, realSources, hotspots }
+  return { allEvents, visible, layers, toggleLayer, minSeverity, setMinSeverity, counts, statuses, deck, stats, health, realSources, hotspots }
 }

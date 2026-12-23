@@ -1,15 +1,15 @@
 import { lazy, Suspense, useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Flame } from 'lucide-react'
-import { Logo } from '../app/Header.jsx'
+import Logo from '../app/Logo.jsx'
 import { SEVERITY_FILTERS, STATUS_TEXT, useGlobalModel } from '../app/useGlobalModel.js'
 import { LAYERS } from '../lib/layers.js'
 import { SEVERITY_COLORS, SEVERITY_NAMES, colorOf } from '../lib/severity.js'
 import { tick } from '../lib/haptics.js'
-import CountUp from './CountUp.jsx'
+import CountUp from '../scene/CountUp.jsx'
 import EventDeck, { useEventDeck } from './EventDeck.jsx'
 import SnapSheet from './SnapSheet.jsx'
-import Starfield from './Starfield.jsx'
+import Starfield from '../scene/Starfield.jsx'
 
 const GlobeView = lazy(() => import('../app/GlobeView.jsx'))
 
@@ -20,7 +20,7 @@ export default function MobileGlobal({ active, feed, focus, onFlyTo, onFocusEven
   const { loading, error, lastUpdated } = feed
   const { allEvents, visible, layers, toggleLayer, minSeverity, setMinSeverity, counts, statuses, deck: events, stats, health, realSources, hotspots } = useGlobalModel(feed, active)
   const [snap, setSnap] = useState('peek')
-  const deck = useEventDeck({ events, active, onFlyTo })
+  const deck = useEventDeck({ focus, events, active, onFlyTo })
   const [aimed, setAimed] = useState(null) // the globe left the current card once a finger turned it
   const target = deck.current && aimed !== deck.current.id ? deck.current : null
   const touchGlobe = () => { deck.stop(); setAimed(deck.current?.id ?? null) }

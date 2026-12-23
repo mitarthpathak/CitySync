@@ -1,23 +1,27 @@
 import { useEffect, useRef } from 'react'
+import { useElementSize } from '../lib/useElementSize.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
 
-const COUNT = 150
+const DENSITY = 1 / 2200 // stars per square pixel
+const MAX_STARS = 520
 const FRAME_MS = 50 // twinkling does not need more than 20 frames a second
 
 /** The night around the globe: still stars that twinkle, and now and then one that falls. */
-export default function Starfield({ active }) {
+export default function Starfield({ active = true }) {
   const ref = useRef(null)
   const reduced = useReducedMotion()
+  const { width, height } = useElementSize(ref)
   useEffect(() => {
+    if (!width) return undefined
     const canvas = ref.current
     const ctx = canvas.getContext('2d')
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    const w = canvas.clientWidth
-    const h = canvas.clientHeight
+    const w = width
+    const h = height
     canvas.width = w * dpr
     canvas.height = h * dpr
     ctx.scale(dpr, dpr)
-    const stars = Array.from({ length: COUNT }, () => ({ x: Math.random() * w, y: Math.random() * h, r: Math.random() ** 3 * 1.3 + 0.35, phase: Math.random() * 6.28, speed: 0.4 + Math.random() * 1.4, warm: Math.random() < 0.18 }))
+    const stars = Array.from({ length: Math.min(MAX_STARS, Math.round(w * h * DENSITY)) }, () => ({ x: Math.random() * w, y: Math.random() * h, r: Math.random() ** 3 * 1.3 + 0.35, phase: Math.random() * 6.28, speed: 0.4 + Math.random() * 1.4, warm: Math.random() < 0.18 }))
     let falling = null
     let nextFall = 3000
     const draw = (t) => {
@@ -59,6 +63,6 @@ export default function Starfield({ active }) {
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [active, reduced])
+  }, [active, reduced, width, height])
   return <canvas ref={ref} className="mb-stars" aria-hidden="true" />
 }
