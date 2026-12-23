@@ -36,6 +36,8 @@ if (typeof document !== 'undefined') {
     syncStream()
     if (!document.hidden) running.forEach((r) => r.nudge())
   })
+  // The phone lost or regained its connection: say so now, not at the next poll.
+  for (const change of ['offline', 'online']) window.addEventListener(change, () => running.forEach((r) => r.load()))
 }
 
 // ---- resources --------------------------------------------------------------
