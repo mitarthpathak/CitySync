@@ -4,11 +4,18 @@ Vite + React (plain JavaScript) app.
 
 | Route         | Screen                                                                 |
 | ------------- | ---------------------------------------------------------------------- |
-| `/`           | Landing page (CitySync). Ported 1:1 from `mitarthpathak/citysync-landing-page-design`. |
-| `/app`        | Global overview: "The world, in pulse." with the 3D globe, layer and severity filters, and crowded areas.             |
+| `/`           | Front page: a live dotted planet, how it works, and what the trust labels mean. |
+| `/app`        | Global overview: "The world, in pulse." with the 3D globe, day and night, a tour of what matters now, filters and hotspots.             |
 | `/app/local`  | Area pulse for any place: score and why, brief, official alerts, 48 h outlook, live map, possible links, feed. |
 
-`/app` and `/app/local` are both rendered by one `AppShell`, which crossfades between the Global and Local views (Framer Motion, ~340ms) rather than swapping pages — the globe stays mounted (just paused) while Local is showing, since re-initialising three.js is expensive; the Local view's Leaflet map mounts and unmounts normally, since that's cheap. Every "Enter the live app" / "See the pulse" / "Explore the live view" button on the landing page opens the app.
+`/app` and `/app/local` are both rendered by one `AppShell`, which owns the state (place, open event, globe focus) and the dialogs, and hands them to `DesktopShell` or, up to 820px wide, `MobileShell`. Once the globe has been opened it stays mounted, paused, while My area is showing: starting three.js again is slow.
+
+| Folder | What is in it |
+| --- | --- |
+| `src/app` | state, data hooks, globe, maps, charts and dialogs, used by both layouts |
+| `src/scene` | the visual pieces both layouts are built from: sky, stars, pulse orb, bento tiles, tour |
+| `src/desktop`, `src/mobile` | the two layouts |
+| `src/landing` | the front page |
 
 ## Run
 
@@ -24,13 +31,22 @@ npm run preview    # serve the production build
 
 Both views read live events from the backend (`../server.js`, port 3000), so start that too (`npm start` in the project root). Without it, both still render and show a "reconnecting" / "offline" state rather than breaking. After `npm run build` the backend also serves this app itself on port 3000.
 
+## The desktop layout (`src/desktop`)
+
+- **World** is always dark. The planet fills the screen, with filters on the left and "What matters now" on the right. Arrow keys step through those events, `Space` starts or pauses the tour, `F` is cinema mode (fullscreen, panels away, the event as a title; `F` or `Esc` leaves). Touching the globe stops the tour.
+- **My area:** the sky over the place, the verdict and the pulse orb first; then the brief, tiles, outlook, possible links and the map with its feed. The light/dark switch is here.
+- Styles are in `src/styles/desktop.css` (`dt-`), on top of the shared `mb-` classes. It is checked from 821 to 1920px wide; below 1021px the event list on the World screen is hidden and the buttons under the globe do its job.
+
+## The front page (`src/landing`)
+
+One page for all widths (`landing.css`, `ml-`). `DotGlobe` is a plain canvas, so there is no three.js here. Its captions and the "One glance" pulse are live readings; without a server they are left out, not made up.
+
 ## The phone layout (`src/mobile`)
 
-Up to 640px wide, `AppShell` renders `MobileShell` instead of the desktop views. The state (place, open event, globe focus), the data hooks and the dialogs are the same; only the layout differs. `useGlobalModel` and `useLocalModel` hold what both layouts need, so numbers cannot differ between them. Styles are in `src/styles/mobile.css` (`mb-` classes; `ml-` for the front page).
+Up to 820px wide, so upright tablets too. `useGlobalModel` and `useLocalModel` hold what both layouts need, so numbers cannot differ between them. Styles are in `src/styles/mobile.css`.
 
 - **World:** a full-screen globe in space, and a sheet with three heights (`SnapSheet`). Swiping the event cards turns the globe to each event; "World tour" does it by itself until touched.
 - **My area:** the background (`Sky`) is drawn from the sun's real position at that place (`lib/sky.js`) and the current weather code. `PulseOrb` shows the same score as desktop. Swipe left or right for the next saved place. The moving heartbeat line is decoration, not data.
-- **Front page (up to 760px):** `MobileLanding`, a separate lazy chunk. `DotGlobe` is a plain canvas, no three.js. Its captions and the "One glance" pulse are live readings; without a server they are left out, not made up.
 - **Cost:** the 2 MB globe chunk loads only when World is opened. Canvases run at 20 to 40 frames a second, stop when out of view, and stay still with `prefers-reduced-motion`.
 - **Installable:** `public/manifest.webmanifest` and the icons let a phone add CitySync to its home screen. There is no service worker: it shows live data, so it needs a connection.
 - Vibration on taps works on Android only; iOS browsers have no such API.
@@ -47,20 +63,19 @@ Up to 640px wide, `AppShell` renders `MobileShell` instead of the desktop views.
 | --------------- | ------------ |
 | `onSelectEvent` | Called with the clicked event, exactly the backend shape `{ id, type, title, lat, lng, timestamp, severity, source, isSimulated, raw }`. The globe also flies to the point. `AppShell` passes this straight to the shared `EventPanel`. |
 | `theme`         | `"light"` or `"dark"`. Optional; defaults to the shared app theme. |
-| `homeAltitude`, `focusAltitude`, `defaultMode` | Starting height, height after flying to an event, and the map style used until someone picks one. The phone layout sets all three. |
+| `homeAltitude`, `focusAltitude`, `defaultMode` | Starting height, height after flying to an event, and the map style used until someone picks one. Both layouts set them. |
 | `active`        | Default `true`. `AppShell` sets this to `false` while the Local view is showing, which pauses the render loop without unmounting. |
 
-It fills its parent, so give the parent a size. `GlobalView.jsx` puts it in the globe panel; nothing else on that screen was changed.
+It fills its parent, so give the parent a size.
 
-- **Modes:** a Normal / Satellite toggle (top right) swaps `globeImageUrl` and `bumpImageUrl` between the local textures in `public/textures/` (`earth-day.jpg`, `earth-blue-marble.jpg`, `earth-topology.png`). Nothing is loaded from a CDN. The choice is remembered.
+- **Day and night (`nightSide.js`):** the dark half is where it is night right now, computed from the date (`subsolarPoint` in `lib/sky.js`) and updated every minute. The city lights are taken from NASA's Black Marble composite (`public/textures/city-lights*.webp`); they show where lights normally are, not live data.
+- **Modes:** a Normal / Satellite toggle swaps `globeImageUrl` and `bumpImageUrl` between the local textures in `public/textures/` (`earth-day.jpg`, `earth-blue-marble.jpg`, `earth-topology.png`). Nothing is loaded from a CDN. The choice is remembered.
 - **Points:** coloured by severity (1 slate, 2 green, 3 amber, 4 orange, 5 red; see `src/lib/severity.js`), taller and wider as severity rises. Events at severity 4 and above also get a pulsing ring. Hovering shows title, source and a **SIMULATED** tag when `isSimulated` is true (titles are HTML-escaped, since they come from third-party feeds).
 - **Performance:** at most 500 points (most severe, then newest) and 24 rings. Unchanged events keep their object identity between polls, so a refresh only adds or removes the meshes that really changed. The WebGL context is released on unmount.
 - **Motion:** the globe spins gently once on load; dragging, zooming, or clicking it (even the background) stops that spin for good — it never resumes on its own. With `prefers-reduced-motion` there is no auto-rotate, no rings and no fly-to animation.
 - **No WebGL:** the globe shows a short message instead of crashing the page.
 
-The globe (react-globe.gl and three.js, about 2 MB) is its own lazy chunk that only mounts when the Global view actually renders; `AppShell` itself is also lazy, so the landing page's bundle is free of it, Leaflet and Framer Motion entirely.
-
-The coordinate readout over the globe follows the point it is facing.
+The globe (react-globe.gl and three.js, about 2 MB) is its own lazy chunk that only loads when World is first opened; `AppShell` itself is also lazy, so the front page needs neither it nor Leaflet.
 
 ## The local map (`LocalMap`)
 
@@ -95,7 +110,7 @@ One panel, used by both the globe and the map. `AppShell` owns the `selectedEven
 
 `src/app/ThemeProvider.jsx` holds `"light" | "dark"` in context. Deliberately not persisted (no `localStorage`, no `prefers-color-scheme` fallback) - every fresh load's first impression is light, regardless of the OS/browser preference or an earlier session's choice; dark only lasts as long as someone has actually clicked the toggle this session. `useTheme.js` is now a thin `{ dark, toggle }` wrapper over that context, kept so existing consumers (`ThemeButton`, `GlobeView`) didn't need to change. The toggle in the header and the floating button both read/write the same state, and it propagates to the globe (`data-theme`) and the map (tile URLs) without either prop-drilling through the other.
 
-The landing page uses the same context, so its choice carries into the app.
+The front page and the World screen are dark in both themes.
 
 ## Shared data layer
 
@@ -107,11 +122,11 @@ The backend address lives in `src/lib/api.js` (`VITE_API_BASE`, see `.env.exampl
 
 ## Notes on the port
 
-- The landing page came from a Next.js project and keeps its markup and `globals.css`, apart from the shared theme, up-to-date figures and a separate front page for phones. The floating readings in its hero are illustrations, not live data.
+- The project started from a Next.js landing page (`mitarthpathak/citysync-landing-page-design`), since replaced.
 - Next.js specifics were replaced: `<Analytics />` from `@vercel/analytics/react` (production builds only), page metadata moved into `index.html`, and `vercel.json` adds the SPA rewrite so `/app/local` works on a direct visit.
 - Outside Vercel, `npm run preview` logs a 404 for `/_vercel/insights/script.js`. That is the analytics script and is harmless; it does not run in `npm run dev`.
 - `src/components/ui/button.jsx` and `components.json` come from the original project (unused by the landing page, kept so `npx shadcn add ...` still works).
-- App styles live in `src/styles/app.css`, scoped under `body.cp-body`, so they cannot leak into the landing page.
+- `src/styles/app.css` holds the colours and the shared parts (map, charts, dialogs), scoped under `body.cp-body`.
 
 ## What is not live
 
