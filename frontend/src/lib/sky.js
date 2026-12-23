@@ -14,6 +14,13 @@ function solar(ms) {
   return { decl, eot }
 }
 
+/** The point on Earth with the sun straight overhead: which half is lit follows from it. */
+export function subsolarPoint(ms = Date.now()) {
+  const { decl, eot } = solar(ms)
+  const lng = 180 - ((ms % DAY_MS) / 60_000 + eot) / 4
+  return { lat: decl / RAD, lng: lng > 180 ? lng - 360 : lng < -180 ? lng + 360 : lng }
+}
+
 /** Height of the sun above the horizon, in degrees (negative at night). */
 export function sunAltitude(lat, lng, ms = Date.now()) {
   const { decl, eot } = solar(ms)

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { phaseOf, skyOf, sunAltitude, sunTimes, weatherKind } from '../src/lib/sky.js'
+import { phaseOf, skyOf, subsolarPoint, sunAltitude, sunTimes, weatherKind } from '../src/lib/sky.js'
 import { nowIndexOf, placeTime, ticksFor } from '../src/lib/hours.js'
 import { isLand } from '../src/lib/landMask.js'
 
@@ -41,4 +41,15 @@ test('hours: the place\'s own clock, the current hour, round axis ticks', () => 
 test('the dotted globe has land where there is land', () => {
   for (const [name, lat, lng] of [['Jaipur', ...JAIPUR], ['Sahara', 23, 10], ['Brazil', -10, -52], ['Australia', -25, 134], ['Siberia', 62, 100]]) assert.equal(isLand(lat, lng), true, name)
   for (const [name, lat, lng] of [['Atlantic', 30, -40], ['Pacific', 0, -140], ['Indian Ocean', -25, 80]]) assert.equal(isLand(lat, lng), false, name)
+})
+
+test('the sun stands over the subsolar point, and on the other side it is midnight', () => {
+  for (const iso of ['2026-03-20T12:00:00Z', '2026-06-21T03:20:00Z', '2026-12-23T17:30:00Z']) {
+    const ms = Date.parse(iso)
+    const { lat, lng } = subsolarPoint(ms)
+    assert.ok(lng >= -180 && lng <= 180)
+    assert.ok(sunAltitude(lat, lng, ms) > 89.5, `${iso}: ${sunAltitude(lat, lng, ms)}`)
+    assert.ok(sunAltitude(-lat, lng > 0 ? lng - 180 : lng + 180, ms) < -89.5)
+  }
+  assert.ok(Math.abs(subsolarPoint(Date.parse('2026-06-21T12:00:00Z')).lat - 23.44) < 0.1)
 })
