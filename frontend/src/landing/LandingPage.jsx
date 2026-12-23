@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useId, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, BarChart3, Check, ChevronDown, Circle, CloudRain, Globe2, Menu, Moon, Radio, ShieldCheck, Sun, Waves, Wind, X } from 'lucide-react'
 import { useTheme } from '../app/useTheme.js'
 import AboutUs from './AboutUs'
 import { CountUp, EntryFade, MotionLink, Reveal, ScrollProgressBar, StaggerGroup, StaggerItem } from './motion'
+
+// Phones get their own front page; desktop never downloads it.
+const MobileLanding = lazy(() => import('./MobileLanding.jsx'))
 
 const fragments = [
   { label: 'AQI', value: '42', className: 'fragment-aqi' },
@@ -131,9 +134,7 @@ function ProductVisual({ type }) { if (type === 'globe') return <div className="
 
 const features = [{ type: 'globe', kicker: '01 / See the whole picture', title: 'A global view, without the global noise.', text: 'Track events as they unfold around the world. Severity is visible at a glance, so you know where to look closer.' }, { type: 'local', kicker: '02 / Go one level deeper', title: 'The detail you need, where you need it.', text: 'Open any area for a focused read: live tiles, local context, and a map that makes the situation legible.' }, { type: 'pulse', kicker: '03 / Start with the verdict', title: 'A calm answer to a complicated question.', text: 'Calm, Active, or Alert. The Pulse gives you a useful starting point — then shows its work.' }]
 
-// Below 760px, feature-row stacks to full width (see globals.css) — a horizontal
-// slide-in there would push the copy/visual past the viewport edge, so this drops
-// back to the same vertical rise every other section uses once space is tight.
+// 760px: the same width at which globals.css switches layout.
 function useNarrowViewport() {
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches)
   useEffect(() => {
@@ -146,7 +147,6 @@ function useNarrowViewport() {
 }
 
 function Features() {
-  const narrow = useNarrowViewport()
   return (
     <section id="features" className="section features-section">
       <div className="container">
@@ -154,8 +154,8 @@ function Features() {
           const fromSide = index % 2 ? 40 : -40
           return (
             <StaggerGroup key={feature.type} className={`feature-row ${index % 2 ? 'reverse' : ''}`} stagger={0.12}>
-              <StaggerItem as="div" x={narrow ? 0 : fromSide} y={narrow ? 24 : 0}><ProductVisual type={feature.type} /></StaggerItem>
-              <StaggerItem as="div" className="feature-copy" x={narrow ? 0 : -fromSide} y={narrow ? 24 : 0}>
+              <StaggerItem as="div" x={fromSide} y={0}><ProductVisual type={feature.type} /></StaggerItem>
+              <StaggerItem as="div" className="feature-copy" x={-fromSide} y={0}>
                 <p className="eyebrow">{feature.kicker}</p>
                 <h2>{feature.title}</h2>
                 <p>{feature.text}</p>
@@ -208,6 +208,10 @@ function Closing() { return <section id="enter" className="closing-section"><div
 function Footer({ onAbout }) { return <footer className="site-footer"><div className="container footer-inner"><Logo /><p>Clarity for living cities.</p><div><button type="button" onClick={onAbout}>About us</button><a href="#features">Features</a><a href="#top">Back to top ↑</a></div><small>© 2026 CitySync</small></div></footer> }
 
 export default function LandingPage() {
+  return useNarrowViewport() ? <Suspense fallback={<div className="ml-wait" />}><MobileLanding /></Suspense> : <DesktopLanding />
+}
+
+function DesktopLanding() {
   const [aboutOpen, setAboutOpen] = useState(false)
   const openAbout = useCallback(() => setAboutOpen(true), [])
   const closeAbout = useCallback(() => setAboutOpen(false), [])
