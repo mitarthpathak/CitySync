@@ -1,4 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { useIsMobile } from '../lib/useMediaQuery.js'
+import { useSheetDrag } from '../lib/useSheetDrag.js'
 import { ExternalLink, X } from 'lucide-react'
 import { apiUrl } from '../lib/api.js'
 import { useResource } from '../lib/live.js'
@@ -22,6 +24,9 @@ export default function DataSourcesPanel({ open, onClose }) {
   const reduced = useReducedMotion()
   const { data: sources, error } = useResource(apiUrl('/api/sources'), SOURCES, open)
   const panelRef = useDialog(open, onClose)
+  const mobile = useIsMobile()
+  const axis = mobile ? 'y' : 'x' // a bottom sheet on phones, a drawer elsewhere
+  const { sheetProps, grabProps } = useSheetDrag(onClose, mobile)
 
   const byCategory = new Map()
   for (const src of sources ?? []) {
@@ -43,11 +48,13 @@ export default function DataSourcesPanel({ open, onClose }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="cp-sources-title"
-            initial={reduced ? { x: 0 } : { x: '100%' }}
-            animate={{ x: 0 }}
-            exit={reduced ? { x: 0 } : { x: '100%' }}
+            initial={reduced ? false : { [axis]: '100%' }}
+            animate={{ [axis]: 0 }}
+            exit={reduced ? { [axis]: 0 } : { [axis]: '100%' }}
             transition={transition}
+            {...sheetProps}
           >
+            {mobile && <div className="cp-panel-grab" aria-hidden="true" {...grabProps} />}
             <header className="cp-panel-head">
               <div>
                 <p className="cp-label">Architecture</p>

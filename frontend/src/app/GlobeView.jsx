@@ -7,6 +7,7 @@ import { formatAgo } from '../lib/time.js'
 import { useElementSize } from '../lib/useElementSize.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
 import { TAGS, layerLabel, layerOf, tagOf } from '../lib/layers.js'
+import { createNightSide } from './nightSide.js'
 import { useTheme } from './useTheme.js'
 import './GlobeView.css'
 
@@ -16,7 +17,7 @@ import './GlobeView.css'
  *   <GlobeView events={visibleEvents} onSelectEvent={(event) => ...} active />
  *
  * Props (all optional)
- *   events                validated events to draw (GlobalView owns fetching + layer filtering)
+ *   events                validated events to draw (useGlobalModel filters them)
  *   totalCount            events before layer filtering, for the status pill
  *   loading, error, lastUpdated   fetch state from useEvents, for the status pill
  *   focus                 { event, at }: fly to and highlight this event (e.g. from the ticker)
@@ -27,6 +28,9 @@ import './GlobeView.css'
  *   active                default true. When false, the render loop is paused (AppShell keeps
  *                         this component mounted-but-hidden while the Local view is shown,
  *                         since re-initialising the globe is expensive) — data still polls.
+ *
+ *   homeAltitude, focusAltitude   camera height (globe radii) at the start / when flying to `focus`
+ *   defaultMode           'normal' | 'satellite' until the visitor picks one
  *
  * It fills its parent (position: relative; width/height: 100%), so give the parent a size.
  */
@@ -42,6 +46,9 @@ const MODES = {
   normal: { label: 'Normal', Icon: MapIcon, globeImageUrl: texture('earth-day.jpg'), bumpImageUrl: texture('earth-topology.png') },
   satellite: { label: 'Satellite', Icon: Satellite, globeImageUrl: texture('earth-blue-marble.jpg'), bumpImageUrl: texture('earth-topology.png') },
 }
+const NIGHT_TEXTURE = { large: texture('city-lights.webp'), small: texture('city-lights-small.webp') }
+const NIGHT_FOLLOW_MS = 60_000 // the day/night line moves a quarter of a degree a minute
+const ARRIVE = { altitude: 5.5, turn: 95, ms: 2600 } // the opening shot: from further out and round the side
 const MODE_KEY = 'cp.globeMode'
 
 // Atmosphere is tuned per mode: Satellite's rich imagery reads well with a slightly stronger,
@@ -315,6 +322,14 @@ function createMaterialCache() {
         mat = new THREE.SpriteMaterial({
           map: textures[look.tex], color, opacity, transparent: true, depthWrite: false, blending: THREE.NormalBlending, sizeAttenuation: true,
         })
+        // A marker is a flat square facing the camera, so near the planet's edge half of it would sink
+        // into the ground. Judge its depth as if it stood 4% nearer: same place on screen, no cut.
+        mat.onBeforeCompile = (shader) => {
+          shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', `
+            vec4 nearer = projectionMatrix * vec4(mvPosition.xyz * 0.96, 1.0);
+            gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+            #include <logdepthbuf_vertex>`)
+        }
         mat.userData = { baseOpacity: opacity, breathe: Boolean(look.breathe) && !selected, selected }
         cache.set(key, mat)
       }
@@ -443,12 +458,12 @@ const toEvent = ({ id, type, title, lat, lng, timestamp, severity, source, isSim
 
 // ---- small hooks ----------------------------------------------------------
 
-function readStoredMode() {
+function readStoredMode(fallback) {
   try {
     const stored = localStorage.getItem(MODE_KEY)
-    return stored in MODES ? stored : 'normal'
+    return stored in MODES ? stored : fallback
   } catch {
-    return 'normal'
+    return fallback
   }
 }
 
@@ -482,7 +497,7 @@ const Unavailable = () => (
 
 // ---- component -------------------------------------------------------------
 
-export default function GlobeView({ onSelectEvent, theme, active = true, events: incoming = NO_EVENTS, totalCount, loading = false, error = null, lastUpdated = null, focus = null }) {
+export default function GlobeView({ onSelectEvent, theme, active = true, events: incoming = NO_EVENTS, totalCount, loading = false, error = null, lastUpdated = null, focus = null, homeAltitude = HOME_ALTITUDE, focusAltitude = 0.6, defaultMode = 'normal' }) {
   const { dark } = useTheme()
   const resolvedTheme = theme || (dark ? 'dark' : 'light')
   const reduced = useReducedMotion()
@@ -492,12 +507,12 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
   const size = useElementSize(rootRef)
   const sizeRef = useRef(size)
   useEffect(() => { sizeRef.current = size }, [size])
-  const [mode, setMode] = useState(readStoredMode)
+  const [mode, setMode] = useState(() => readStoredMode(defaultMode))
   const [webgl] = useState(hasWebGL)
   const [selectedId, setSelectedId] = useState(null)
   const [cellDeg, setCellDeg] = useState(clusterCellDeg(HOME_ALTITUDE))
 
-  // Data comes from GlobalView (already validated + layer-filtered); GlobeView's own
+  // Data comes from the world view (already validated + layer-filtered); GlobeView's own
   // identity-preserving merge (see mergeEvents above) means a poll or a layer toggle only
   // touches the meshes that actually changed.
   const [events, setEvents] = useState([])
@@ -624,6 +639,18 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
 
   // ---- auto-rotate: spins once on load, stops for good the moment the user touches the globe --
   const threeRef = useRef(null) // what we need to free on unmount
+  const nightRef = useRef(null)
+  const modeRef = useRef(mode)
+  useEffect(() => {
+    modeRef.current = mode
+    if (globeRef.current) nightRef.current?.setView({ altitude: globeRef.current.pointOfView().altitude, mode })
+  }, [mode])
+  useEffect(() => {
+    if (!active) return undefined
+    nightRef.current?.follow()
+    const timer = setInterval(() => nightRef.current?.follow(), NIGHT_FOLLOW_MS)
+    return () => clearInterval(timer)
+  }, [active])
   const detachControls = useRef(() => {})
 
   const handleReady = useCallback(() => {
@@ -650,13 +677,21 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     // portrait panels are narrower than tall: pull the camera back so the globe is not cropped
     const { width, height } = sizeRef.current
     const aspect = width && height ? width / height : 1
-    const altitude = aspect >= 1 ? HOME_ALTITUDE : HOME_ALTITUDE / aspect ** 0.85
-    globe.pointOfView({ ...HOME_VIEW, altitude }, 0)
+    const altitude = aspect >= 1 ? homeAltitude : homeAltitude / aspect ** 0.85
+    if (reducedRef.current) globe.pointOfView({ ...HOME_VIEW, altitude }, 0)
+    else {
+      globe.pointOfView({ lat: 8, lng: HOME_VIEW.lng - ARRIVE.turn, altitude: ARRIVE.altitude }, 0)
+      globe.pointOfView({ ...HOME_VIEW, altitude }, ARRIVE.ms)
+    }
+    const night = createNightSide({ radius: globe.getGlobeRadius(), toWorld: (lat, lng) => globe.getCoords(lat, lng), texture: NIGHT_TEXTURE[width > 820 ? 'large' : 'small'] })
+    globe.scene().add(night.mesh)
+    nightRef.current = night
+    night.setView({ altitude, mode: modeRef.current })
     setCellDeg(clusterCellDeg(altitude))
     zoomRef.current = ringZoomScale(altitude)
     threeRef.current = { renderer }
     if (!active) globe.pauseAnimation?.() // AppShell may mount this while the Local view is showing
-  }, [active])
+  }, [active, homeAltitude])
 
   // Live camera position, written straight to the DOM: onZoom fires every frame.
   const coordsRef = useRef(null)
@@ -666,6 +701,7 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     if (!Number.isFinite(altitude)) return
     if (coordsRef.current) coordsRef.current.textContent = `${Math.abs(lat).toFixed(0)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lng).toFixed(0)}°${lng < 0 ? 'W' : 'E'}`
     setCellDeg(clusterCellDeg(altitude))
+    nightRef.current?.setView({ altitude, mode: modeRef.current })
     zoomRef.current = ringZoomScale(altitude) // read by the ring accessors at each new pulse
   }, [])
 
@@ -688,7 +724,10 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     const globe = globeRef.current
     if (!globe) return
     globe.controls().autoRotate = false // any camera move by the user stops the spin for good
-    globe.pointOfView({ lat, lng, altitude }, reducedRef.current ? 0 : 900)
+    // A hop next door is quick; crossing an ocean takes its time.
+    const from = globe.pointOfView()
+    const turn = Math.hypot(lat - from.lat, ((((lng - from.lng) % 360) + 540) % 360) - 180)
+    globe.pointOfView({ lat, lng, altitude }, reducedRef.current ? 0 : 800 + Math.min(turn, 180) * 6)
   }, [])
 
   const handleCustomLayerClick = useCallback((d) => {
@@ -708,9 +747,9 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
   // An event picked elsewhere (the ticker): fly low enough that it is not inside a cluster.
   useEffect(() => {
     if (!focus?.event) return
-    flyTo(focus.event.lat, focus.event.lng, 0.6)
+    flyTo(focus.event.lat, focus.event.lng, focusAltitude)
     setSelectedId(focus.event.id)
-  }, [focus, flyTo])
+  }, [focus, flyTo, focusAltitude])
 
   const handleGlobeClick = useCallback(() => {
     const controls = globeRef.current?.controls()
@@ -742,9 +781,11 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     return () => {
       mounted.current = false
       detachControls.current()
+      const night = nightRef.current
       const three = threeRef.current
       setTimeout(() => {
         if (mounted.current || !three) return
+        night?.dispose()
         three.renderer.dispose()
         three.renderer.forceContextLoss()
         threeRef.current = null

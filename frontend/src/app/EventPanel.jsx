@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { useSheetDrag } from '../lib/useSheetDrag.js'
 import { ExternalLink, MapPin, X } from 'lucide-react'
 import { colorOf, nameOf } from '../lib/severity.js'
 import { TAGS, layerLabel, layerOf, safeUrl, tagOf } from '../lib/layers.js'
@@ -6,7 +7,7 @@ import { rawRows } from '../lib/rawFields.js'
 import { formatAbsolute, formatAgo } from '../lib/time.js'
 import { useDialog } from '../lib/useDialog.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
-import { useIsMobile } from './useIsMobile.js'
+import { useIsMobile } from '../lib/useMediaQuery.js'
 
 /** A list of { title, url } items (GDELT articles) as real, safe links. */
 function LinkList({ items }) {
@@ -73,6 +74,7 @@ export default function EventPanel({ event, onClose, onOpenLocal }) {
   const reduced = useReducedMotion()
   const mobile = useIsMobile()
   const panelRef = useDialog(Boolean(event), onClose)
+  const { sheetProps, grabProps } = useSheetDrag(onClose, mobile)
 
   const sourceHref = event ? safeUrl(event.sourceUrl) : null
   const transition = reduced ? { duration: 0 } : { duration: 0.34, ease: [0.4, 0, 0.2, 1] }
@@ -98,9 +100,12 @@ export default function EventPanel({ event, onClose, onOpenLocal }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="cp-panel-title"
+            style={{ '--sev': colorOf(event.severity) }}
             {...panelMotion}
             transition={transition}
+            {...sheetProps}
           >
+            {mobile && <div className="cp-panel-grab" aria-hidden="true" {...grabProps} />}
             <header className="cp-panel-head">
               <div>
                 <p className="cp-label">{event.type.replace(/_/g, ' ')}</p>
@@ -127,7 +132,7 @@ export default function EventPanel({ event, onClose, onOpenLocal }) {
             )}
 
             {onOpenLocal && (
-              <button type="button" className="cp-locbtn cp-panel-local" onClick={() => onOpenLocal(event)}><MapPin />Open the local view here</button>
+              <button type="button" className="cp-panel-local" onClick={() => onOpenLocal(event)}><MapPin />Open the local view here</button>
             )}
 
             <dl className="cp-panel-meta">

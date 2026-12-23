@@ -2,10 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>CitySync — Know your city in a heartbeat</title>
     <meta name="description" content="CitySync turns the noise of a living city into one clear, human pulse." />
-    <meta name="generator" content="v0.app" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="white" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="black" media="(prefers-color-scheme: dark)" />
@@ -13,6 +12,12 @@
     <link rel="icon" href="/icon-dark-32x32.png" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-icon.png" />
+    <!-- Installable on a phone's home screen, where it opens without browser bars -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="CitySync" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   </head>
   <body class="antialiased">
     <!-- Every fresh load is light by default (no persisted/system-preference dark), so

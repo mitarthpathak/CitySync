@@ -86,3 +86,9 @@ export function layerStatuses(sources) {
   }
   return out
 }
+
+/** An event's title for a list or a caption: no feed prefix, and a quake says how strong it was. */
+export function headline({ title, type, raw }) {
+  if (type === 'earthquake' && Number.isFinite(raw?.magnitude) && !title.startsWith('Earthquake')) return `M${raw.magnitude.toFixed(1)}, ${title}`
+  return title.replace(/^Official alert: /, '')
+}

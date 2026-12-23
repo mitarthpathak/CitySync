@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Database, Globe2, MapPin, Moon, Search } from 'lucide-react'
+import { Database, Globe2, LocateFixed, MapPin, Moon, Search } from 'lucide-react'
 import { LOCATIONS, toLocation } from '../config/locations.config.js'
 import { layerLabel, layerOf } from '../lib/layers.js'
 import { colorOf } from '../lib/severity.js'
@@ -90,6 +90,7 @@ function Palette({ events, onClose, onPlace, onEvent, actions }) {
             onKeyDown={onKeyDown}
           />
           <kbd>Esc</kbd>
+          <button type="button" className="cp-cmd-cancel" onClick={onClose}>Cancel</button>
         </div>
         <ul id="cp-cmd-list" role="listbox" aria-label="Results">
           {items.map((item, i) => (
@@ -110,7 +111,7 @@ function Palette({ events, onClose, onPlace, onEvent, actions }) {
 }
 
 /** Ctrl/Cmd+K or "/": jump to any place, any event, or an app action from the keyboard. */
-export default function CommandPalette({ open, onOpen, onClose, events, onPlace, onEvent, onGlobal, onSources, onToggleTheme }) {
+export default function CommandPalette({ open, onOpen, onClose, events, onPlace, onEvent, onGlobal, onSources, onToggleTheme, onLocate }) {
   useEffect(() => {
     const onKeyDown = (e) => {
       const typing = e.target.closest?.('input, textarea, select, [contenteditable="true"]')
@@ -124,10 +125,11 @@ export default function CommandPalette({ open, onOpen, onClose, events, onPlace,
   }, [onOpen])
 
   const actions = useMemo(() => [
+    ...(onLocate ? [{ title: 'Use my location', icon: <LocateFixed />, run: onLocate }] : []),
     { title: 'Show the globe', icon: <Globe2 />, run: onGlobal },
     { title: 'Data sources', icon: <Database />, run: onSources },
     { title: 'Switch light / dark', icon: <Moon />, run: onToggleTheme },
-  ], [onGlobal, onSources, onToggleTheme])
+  ], [onGlobal, onSources, onToggleTheme, onLocate])
 
   return open ? <Palette events={events} onClose={onClose} onPlace={onPlace} onEvent={onEvent} actions={actions} /> : null
 }

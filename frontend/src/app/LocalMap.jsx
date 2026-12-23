@@ -82,10 +82,13 @@ function clusterIcon(cluster) {
  *
  *   <LocalMap center={{ lat, lng }} events={events} radiusKm={15} onSelectEvent={fn} />
  *
+ * `preview`: the map holds still until it is opened fullscreen, so a thumb scrolling the page over
+ * it scrolls the page.
+ *
  * Theme (light/dark tiles) is read from the shared theme context, same as GlobeView, so
  * both children stay in sync without the parent having to pass it down explicitly.
  */
-export default function LocalMap({ center, events = [], radiusKm, wards = null, showBusRoutes = false, layers = {}, loading = false, onSelectEvent }) {
+export default function LocalMap({ center, events = [], radiusKm, wards = null, showBusRoutes = false, layers = {}, loading = false, preview = false, onSelectEvent }) {
   const { dark } = useTheme()
   const reduced = useReducedMotion()
   const theme = dark ? 'dark' : 'light'
@@ -146,6 +149,12 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
       container.removeEventListener('wheel', takeOver)
     }
   }, [map])
+
+  const still = preview && !isFullscreen
+  useEffect(() => {
+    if (!map) return
+    for (const handler of [map.dragging, map.touchZoom, map.doubleClickZoom, map.scrollWheelZoom]) handler?.[still ? 'disable' : 'enable']()
+  }, [map, still])
 
   // Bhuvan access routes carry their road geometry as [lng, lat] line arrays in raw.
   const accessRoutes = events.filter((e) => e.layer === 'access_routes' && layers.access_routes !== false && Array.isArray(e.raw?.route_geometry))
@@ -277,7 +286,13 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
         <p className="cp-map-empty">No active signals within {radiusKm} km of this location.</p>
       )}
 
-      <div className="cp-map-controls">
+      {still && (
+        <button type="button" className="cp-map-open" onClick={() => setIsFullscreen(true)}>
+          <span><Maximize2 />Explore map</span>
+        </button>
+      )}
+
+      <div className="cp-map-controls" hidden={still}>
         <button type="button" onClick={recenter} aria-label="Recenter map">
           <LocateFixed />
         </button>

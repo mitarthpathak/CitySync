@@ -1,223 +1,272 @@
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BarChart3, Check, ChevronDown, Circle, CloudRain, Globe2, Menu, Moon, Radio, ShieldCheck, Sun, Waves, Wind, X } from 'lucide-react'
-import { useTheme } from '../app/useTheme.js'
-import AboutUs from './AboutUs'
-import { CountUp, EntryFade, MotionLink, Reveal, ScrollProgressBar, StaggerGroup, StaggerItem } from './motion'
+import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion'
+import { ArrowRight, ArrowUpRight, Globe2, HeartPulse, Menu, X } from 'lucide-react'
+import Logo from '../app/Logo.jsx'
+import { LEVELS } from '../app/PulseWhy.jsx'
+import { useArea } from '../app/useEvents.js'
+import { DEFAULT_RADIUS_KM, LOCATIONS } from '../config/locations.config.js'
+import { apiUrl, getJson } from '../lib/api.js'
+import { tick } from '../lib/haptics.js'
+import { LAYER_BY_ID, headline, layerOf } from '../lib/layers.js'
+import { nameOf, colorOf } from '../lib/severity.js'
+import { formatAgo } from '../lib/time.js'
+import { useDialog } from '../lib/useDialog.js'
+import { MOBILE, useMediaQuery } from '../lib/useMediaQuery.js'
+import { useReducedMotion } from '../lib/useReducedMotion.js'
+import PulseOrb from '../scene/PulseOrb.jsx'
+import Starfield from '../scene/Starfield.jsx'
+import { useThemeColor } from '../scene/useThemeColor.js'
+import AboutUs from './AboutUs.jsx'
+import DotGlobe from './DotGlobe.jsx'
+import { CountUp, EASE, Reveal } from './motion.jsx'
 
-const fragments = [
-  { label: 'AQI', value: '42', className: 'fragment-aqi' },
-  { label: 'QUAKE', value: '2.1', className: 'fragment-quake' },
-  { label: 'TRAFFIC', value: '68%', className: 'fragment-traffic' },
-  { label: 'CROWD', value: 'LOW', className: 'fragment-crowd' },
-  { label: 'WIND', value: '14 km/h', className: 'fragment-wind' },
-]
+const CAPTION_MS = 4600
+const SHOWN = 7
 
-function Logo() {
-  const maskId = useId()
-  return (
-    <a href="#top" className="logo" aria-label="CitySync home">
-      <svg className="logo-mark" viewBox="0 0 44 30" aria-hidden="true">
-        <mask id={maskId}>
-          <rect x="0" y="0" width="44" height="30" fill="#fff" />
-          <rect x="24" y="9" width="10" height="10" rx="4" fill="#000" />
-        </mask>
-        <rect x="18" y="3" width="22" height="22" rx="8" fill="#1cb98a" mask={`url(#${maskId})`} />
-        <circle cx="14" cy="15" r="14" fill="currentColor" />
-      </svg>
-      <span>CitySync</span>
-    </a>
-  )
+/** A few serious, real events of different kinds. Empty until (and unless) the server answers. */
+function useHeadlines() {
+  const [events, setEvents] = useState([])
+  useEffect(() => {
+    const abort = new AbortController()
+    getJson(apiUrl('/events', { scope: 'global', minSeverity: 4 }), { signal: abort.signal }).then((all) => {
+      const perLayer = new Map()
+      const picked = all
+        .filter((e) => !e.isSimulated && Number.isFinite(e.lat) && Number.isFinite(e.lng))
+        .sort((a, b) => b.severity - a.severity || Date.parse(b.timestamp) - Date.parse(a.timestamp))
+        .filter((e) => { const n = perLayer.get(layerOf(e)) ?? 0; perLayer.set(layerOf(e), n + 1); return n < 2 })
+      setEvents(picked.slice(0, SHOWN))
+    }).catch(() => { /* the globe simply keeps turning */ })
+    return () => abort.abort()
+  }, [])
+  return events
 }
 
-function ThemeToggle() {
-  const { dark, toggle } = useTheme()
-  return <button className="icon-button" onClick={toggle} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>{dark ? <Sun /> : <Moon />}</button>
-}
-
-function Nav({ onAbout }) {
+function Header({ onAbout }) {
   const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
+  const ref = useDialog(open, close)
+  const jump = (id) => { close(); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView()) }
   return (
-    <EntryFade as="header" className="site-nav" y={0} blur={0} duration={0.7} delay={0.5}>
-      <div className="container nav-inner">
-        <Logo />
-        <nav className={open ? 'nav-links is-open' : 'nav-links'} aria-label="Main navigation">
-          <a href="#how-it-works" onClick={() => setOpen(false)}>How it works</a>
-          <a href="#features" onClick={() => setOpen(false)}>Features</a>
-          <button type="button" onClick={() => { setOpen(false); onAbout() }}>About us</button>
-          <Link className="nav-cta" to="/app" onClick={() => setOpen(false)}>Enter the live app <ArrowRight /></Link>
+    <>
+      <header className="ml-header">
+        <a href="#top" className="mb-brand" aria-label="CitySync"><Logo /><span>CitySync</span></a>
+        <nav className="ml-links" aria-label="Main">
+          <button type="button" onClick={() => jump('how-it-works')}>How it works</button>
+          <button type="button" onClick={() => jump('trust')}>Honest data</button>
+          <button type="button" onClick={onAbout}>About us</button>
+          <Link to="/app">Enter the live app <ArrowRight /></Link>
         </nav>
-        <div className="nav-actions">
-          <ThemeToggle />
-          <button className="menu-button" aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen(!open)}>{open ? <X /> : <Menu />}</button>
-        </div>
-      </div>
-    </EntryFade>
+        <button type="button" className="ml-burger" onClick={() => { tick(); setOpen(true) }} aria-label="Open menu" aria-expanded={open}><Menu /></button>
+      </header>
+      <AnimatePresence>
+        {open && (
+          <motion.div ref={ref} className="ml-menu" role="dialog" aria-modal="true" aria-label="Menu" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }}>
+            <button type="button" className="ml-menu-close" onClick={close} aria-label="Close menu"><X /></button>
+            <nav>
+              {[
+                <Link key="w" to="/app">The world <ArrowUpRight /></Link>,
+                <Link key="a" to="/app/local">My area <ArrowUpRight /></Link>,
+                <button key="h" type="button" onClick={() => jump('how-it-works')}>How it works</button>,
+                <button key="u" type="button" onClick={() => { close(); onAbout() }}>About us</button>,
+              ].map((item, i) => <motion.div key={item.key} initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 + i * 0.055, duration: 0.6, ease: EASE }}>{item}</motion.div>)}
+            </nav>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   )
 }
 
 function Hero() {
-  const [progress, setProgress] = useState(0)
+  const reduced = useReducedMotion()
+  const events = useHeadlines()
+  const [index, setIndex] = useState(0)
   useEffect(() => {
-    const onScroll = () => {
-      const section = document.getElementById('hero-scrolly')
-      if (!section) return
-      const range = section.offsetHeight - window.innerHeight
-      setProgress(Math.max(0, Math.min(1, -section.getBoundingClientRect().top / range)))
-    }
-    onScroll(); window.addEventListener('scroll', onScroll, { passive: true }); return () => window.removeEventListener('scroll', onScroll)
-  }, [])
-  const assembled = progress > 0.68
+    if (events.length < 2) return undefined
+    const timer = setInterval(() => setIndex((i) => (i + 1) % events.length), CAPTION_MS)
+    return () => clearInterval(timer)
+  }, [events.length])
+  const event = events[index]
+  const layer = event && LAYER_BY_ID[layerOf(event)]
+  const { scrollY } = useScroll()
+  const lift = useTransform(scrollY, [0, 700], [0, -120])
+  const fade = useTransform(scrollY, [0, 420], [1, 0])
+  const grow = useTransform(scrollY, [0, 700], [1, 1.35])
   return (
-    <section id="hero-scrolly" className="hero-scrolly">
-      <div className="hero-sticky">
-        <div className="container hero-content">
-          <div className="hero-copy" style={{ opacity: 1 - Math.max(0, progress - .1) * 1.6, transform: `translateY(${progress * -40}px)` }}>
-            <EntryFade as="p" className="eyebrow" delay={0.2} y={20} blur={10}><span className="live-dot" /> Live civic intelligence</EntryFade>
-            <EntryFade as="h1" delay={0.35} y={26} blur={14}>Know your city.<br /><em>In a heartbeat.</em></EntryFade>
-            <EntryFade as="p" className="hero-sub" delay={0.5} y={20} blur={10}>CitySync turns the noise of a living city into one clear, human pulse.</EntryFade>
-            <EntryFade as={MotionLink} to="/app" className="button button-primary" delay={0.65} y={20} blur={8} whileTap={{ scale: 0.97, transition: { duration: 0.15 } }}>See the pulse <ArrowRight /></EntryFade>
-          </div>
-          <EntryFade
-            as="div"
-            className={`pulse-stage ${assembled ? 'is-assembled' : ''}`}
-            style={{ '--progress': progress }}
-            y={0}
-            blur={20}
-            duration={1.8}
-            delay={0.15}
-          >
-            <div className="stage-grid" />
-            {fragments.map((fragment, index) => (
-              <div key={fragment.label} className={`data-fragment ${fragment.className}`} style={{ '--i': index, '--tx': `${(index % 2 ? 1 : -1) * (1 - progress) * 90}px`, '--ty': `${(index % 3 - 1) * (1 - progress) * 70}px` }}>
-                <span>{fragment.label}</span><strong>{fragment.value}</strong>
-              </div>
-            ))}
-            <div className="orbit orbit-one" /><div className="orbit orbit-two" />
-            <div className="pulse-core"><div className="pulse-ring ring-one" /><div className="pulse-ring ring-two" /><Globe2 /></div>
-            <div className="hero-resolve">One glance. The whole neighbourhood.<Link to="/app" className="text-link">Enter the live app <ArrowRight /></Link></div>
-          </EntryFade>
+    <section className="ml-hero">
+      <Starfield active />
+      <motion.div className="ml-hero-copy" style={reduced ? undefined : { y: lift, opacity: fade }}>
+        <motion.h1 initial={reduced ? false : { opacity: 0, y: 34 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1.1, ease: EASE }}>Know your city.<br /><em>In a heartbeat.</em></motion.h1>
+        <motion.p initial={reduced ? false : { opacity: 0, y: 22 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1.1, delay: 0.15, ease: EASE }}>CitySync turns the noise of a living city into one clear, human pulse.</motion.p>
+      </motion.div>
+      <motion.div className="ml-planet" style={reduced ? undefined : { scale: grow }}>
+        <motion.div initial={reduced ? false : { opacity: 0, scale: 0.7, y: 120 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 1.7, ease: EASE }}>
+          <DotGlobe events={events} index={index} />
+        </motion.div>
+      </motion.div>
+      <div className="ml-hero-foot">
+        <div className="ml-caption" data-ready={Boolean(event)}>
+          <AnimatePresence mode="wait">
+            {event && (
+              <motion.div key={event.id} initial={reduced ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={reduced ? undefined : { opacity: 0, y: -12 }} transition={{ duration: 0.28 }} style={{ '--sev': colorOf(event.severity) }}>
+                <i><layer.Icon /></i>
+                <span><strong>{headline(event)}</strong><small>{nameOf(event.severity)} · {formatAgo(event.timestamp)} · {event.source}</small></span>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
-        <div className="scroll-cue"><span>Scroll to assemble</span><ChevronDown /></div>
+        <Link to="/app" className="ml-cta" onClick={tick}>Enter the live app <ArrowRight /></Link>
       </div>
     </section>
   )
 }
 
-function Problem() { return <section className="section problem-section"><div className="container problem-grid"><Reveal><p className="eyebrow">The problem</p><h2>A city is speaking.<br /><em>It&apos;s just speaking everywhere.</em></h2></Reveal><Reveal className="problem-copy" delay={0.1}><p>Weather in one tab. Traffic in another. A neighbourhood alert buried in a feed you don&apos;t follow. Civic data lives in a dozen silos — and residents learn about the flooded underpass after they&apos;re already stuck in it.</p><div className="contrast"><div className="scatter"><span>WEATHER</span><span>TRAFFIC</span><span>ALERTS</span><span>AIR</span><span>EVENTS</span></div><ArrowRight /><div className="unified"><span className="mini-pulse" /> One clear pulse</div></div></Reveal></div></section> }
-
-const steps = [{ n: '01', title: 'Ingest', text: 'We gather the signals that shape daily life — continuously and quietly.', icon: Radio }, { n: '02', title: 'Fuse', text: 'We normalize and connect them, so the important patterns can surface.', icon: Waves }, { n: '03', title: 'Understand', text: 'We translate complexity into a plain-language read of what is happening now.', icon: ShieldCheck }]
-function HowItWorks() {
+/** The product itself, not a picture of it: the live pulse of a real place. */
+function RightNow() {
+  const [place, setPlace] = useState(LOCATIONS[0])
+  const { area, error } = useArea(place, DEFAULT_RADIUS_KM)
+  const pulse = area?.pulse
+  const known = Boolean(pulse?.hasData)
+  const { weather, air } = area?.conditions ?? {}
+  const waiting = !error && (!area || area.pending)
   return (
-    <section id="how-it-works" className="section steps-section">
-      <div className="container">
-        <Reveal><p className="eyebrow">How it works</p><h2>From signal to <em>shared sense.</em></h2></Reveal>
-        <StaggerGroup className="steps-grid">
-          {steps.map((step) => (
-            <StaggerItem key={step.n} as="article" className="step-card" whileHover={{ y: -6, transition: { duration: 0.15, ease: [0.16, 1, 0.3, 1] } }}>
-              <div className="step-top"><span>{step.n}</span><step.icon /></div>
-              <h3>{step.title}</h3>
-              <p>{step.text}</p>
-              <div className="step-line" />
-            </StaggerItem>
-          ))}
-        </StaggerGroup>
+    <section className="ml-section ml-now" id="features">
+      <Reveal blur={0}><h2>One glance.<br /><em>The whole neighbourhood.</em></h2></Reveal>
+      <div className="ml-places" role="group" aria-label="Place">
+        {LOCATIONS.map((l) => <button key={l.id} type="button" aria-pressed={l.id === place.id} onClick={() => { tick(); setPlace(l) }}>{l.label.split(/ \/ |,/)[0]}</button>)}
+      </div>
+      <PulseOrb pulse={pulse} waiting={waiting} />
+      <p className="ml-now-says">{known ? <>{place.label} <b>{LEVELS[pulse.level].says}</b></> : waiting ? `Reading ${place.label}…` : `No live reading for ${place.label} right now.`}</p>
+      <p className="mb-now">
+        {weather?.current && <span>{Math.round(weather.current.tempC)}° {weather.current.label}</span>}
+        {air?.current && <span>AQI {Math.round(air.current.aqi)}</span>}
+      </p>
+      <p className="ml-note">{known ? 'A live reading. Tap the pulse.' : ' '}</p>
+      <Link to="/app/local" className="ml-link">Open my area <ArrowRight /></Link>
+    </section>
+  )
+}
+
+// Computed here rather than given to framer as a range: as a range it hands opacity to the browser's
+// own scroll timeline, which left these stuck at their first value.
+const useFade = (progress, from, to) => useTransform(progress, (v) => Math.min(1, Math.max(0, (v - from) / (to - from))))
+
+const SCATTER = [['Weather', -96, -190, -9], ['Traffic', 84, -138, 7], ['Alerts', -112, -28, 5], ['Air', 118, -12, -12], ['Events', -66, 128, 11], ['Quakes', 92, 160, -6], ['Rivers', 6, 214, 4]]
+function Chip({ progress, label, x, y, turn, spread }) {
+  const at = [0.08, 0.72]
+  const tx = useTransform(progress, at, [x * spread, 0])
+  const ty = useTransform(progress, at, [y, 0])
+  const rotate = useTransform(progress, at, [turn, 0])
+  const scale = useTransform(progress, at, [1, 0.35])
+  const opacity = useFade(progress, 0.74, 0.55)
+  return <motion.span style={{ x: tx, y: ty, rotate, scale, opacity }}>{label}</motion.span>
+}
+
+/** Scrolling pulls the scattered feeds into one. */
+function Problem() {
+  const reduced = useReducedMotion()
+  const wide = !useMediaQuery(MOBILE)
+  const ref = useRef(null)
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] })
+  const before = useFade(scrollYProgress, 0.66, 0.5)
+  const after = useFade(scrollYProgress, 0.7, 0.86)
+  const core = useTransform(scrollYProgress, [0.12, 0.8], [0.25, 1])
+  if (reduced) {
+    return <section className="ml-section"><h2>A city is speaking.<br /><em>It&apos;s just speaking everywhere.</em></h2><p className="ml-lead">CitySync brings weather, traffic, alerts and air into one clear pulse.</p></section>
+  }
+  return (
+    <section ref={ref} className="ml-problem">
+      <div>
+        <motion.h2 style={{ opacity: before }}>A city is speaking.<br /><em>It&apos;s just speaking everywhere.</em></motion.h2>
+        <motion.h2 style={{ opacity: after }} className="is-after">Now it speaks<br /><em>with one voice.</em></motion.h2>
+        <div className="ml-merge">
+          <motion.i style={{ scale: core }}><HeartPulse /></motion.i>
+          {SCATTER.map(([label, x, y, turn]) => <Chip key={`${label}${wide}`} spread={wide ? 4.2 : 1} progress={scrollYProgress} label={label} x={x} y={y} turn={turn} />)}
+        </div>
       </div>
     </section>
   )
 }
 
-function ProductVisual({ type }) { if (type === 'globe') return <div className="product-visual globe-visual"><div className="globe-lines" /><div className="globe-dot dot-one" /><div className="globe-dot dot-two" /><span className="visual-label">GLOBAL / LIVE</span></div>; if (type === 'local') return <div className="product-visual local-visual"><div className="dashboard-top"><span>AMER, JAIPUR</span><b>ACTIVE</b></div><div className="dashboard-verdict">A little more movement<br /><em>than usual.</em></div><div className="tile-row"><span>28°<small>WEATHER</small></span><span>42<small>AIR QUALITY</small></span><span>14<small>INCIDENTS</small></span></div><div className="map-lines" /></div>; return <div className="product-visual pulse-visual"><span className="visual-label">CITY PULSE / NOW</span><div className="big-verdict">Calm<span>.</span></div><div className="heartbeat"><span /><span /><span /><span /><span /></div><p>Conditions are steady across the area.</p></div> }
-
-const features = [{ type: 'globe', kicker: '01 / See the whole picture', title: 'A global view, without the global noise.', text: 'Track events as they unfold around the world. Severity is visible at a glance, so you know where to look closer.' }, { type: 'local', kicker: '02 / Go one level deeper', title: 'The detail you need, where you need it.', text: 'Open any area for a focused read: live tiles, local context, and a map that makes the situation legible.' }, { type: 'pulse', kicker: '03 / Start with the verdict', title: 'A calm answer to a complicated question.', text: 'Calm, Active, or Alert. The Pulse gives you a useful starting point — then shows its work.' }]
-
-// Below 760px, feature-row stacks to full width (see globals.css) — a horizontal
-// slide-in there would push the copy/visual past the viewport edge, so this drops
-// back to the same vertical rise every other section uses once space is tight.
-function useNarrowViewport() {
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches)
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 760px)')
-    const onChange = (e) => setNarrow(e.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return narrow
+const STEPS = [
+  ['Ingest', 'We gather the signals that shape daily life, continuously and quietly.', '#c7e648', '#18200a'],
+  ['Fuse', 'We normalize and connect them, so the important patterns can surface.', '#8fb4ff', '#0b1838'],
+  ['Understand', 'We translate complexity into a plain-language read of what is happening now.', '#ffd07a', '#2b1c02'],
+]
+function Steps() {
+  return (
+    <section className="ml-section ml-steps" id="how-it-works">
+      <Reveal blur={0}><h2>From signal to<br /><em>shared sense.</em></h2></Reveal>
+      {STEPS.map(([title, text, bg, ink], i) => (
+        <article key={title} style={{ '--n': i, background: bg, color: ink }}>
+          <b aria-hidden="true">{i + 1}</b>
+          <h3>{title}</h3>
+          <p>{text}</p>
+        </article>
+      ))}
+    </section>
+  )
 }
 
-function Features() {
-  const narrow = useNarrowViewport()
+const LABELS = [
+  ['Live', '#7ef0ab', 'Measured, right now'],
+  ['Media', '#ffc65c', 'News mentions, not confirmed'],
+  ['Estimated', '#8fb4ff', 'A model’s output'],
+  ['Static', '#c5cbdb', 'Real, but not live'],
+  ['Simulated', '#ff9fae', 'Demo data, always marked'],
+]
+function Trust() {
   return (
-    <section id="features" className="section features-section">
-      <div className="container">
-        {features.map((feature, index) => {
-          const fromSide = index % 2 ? 40 : -40
-          return (
-            <StaggerGroup key={feature.type} className={`feature-row ${index % 2 ? 'reverse' : ''}`} stagger={0.12}>
-              <StaggerItem as="div" x={narrow ? 0 : fromSide} y={narrow ? 24 : 0}><ProductVisual type={feature.type} /></StaggerItem>
-              <StaggerItem as="div" className="feature-copy" x={narrow ? 0 : -fromSide} y={narrow ? 24 : 0}>
-                <p className="eyebrow">{feature.kicker}</p>
-                <h2>{feature.title}</h2>
-                <p>{feature.text}</p>
-                <Link to={feature.type === 'local' ? '/app/local' : '/app'} className="text-link">Explore the live view <ArrowRight /></Link>
-              </StaggerItem>
-            </StaggerGroup>
-          )
-        })}
+    <section className="ml-section ml-trust" id="trust">
+      <Reveal blur={0}><h2>Useful context.<br /><em>Honest signals.</em></h2></Reveal>
+      <p className="ml-lead">Every reading says how far you can trust it. You should never have to guess what you&apos;re looking at.</p>
+      <ul className="ml-labels">
+        {LABELS.map(([name, color, says], i) => <Reveal as="li" key={name} y={24} blur={0} delay={i * 0.05}><i style={{ background: color }} /><strong>{name}</strong><span>{says}</span></Reveal>)}
+      </ul>
+      {/* Checkable facts only: lib/sources.js (open providers), config/world-cities.js, lib/envelope.js (tags). */}
+      <div className="ml-stats">
+        {[[7, 'open data providers'], [49, 'world cities watched'], [5, 'trust labels']].map(([value, label]) => <div key={label}><strong><CountUp value={value} duration={1.4} /></strong><span>{label}</span></div>)}
       </div>
     </section>
   )
 }
 
-function TrustSection() {
-  return (
-    <section id="about" className="section trust-section">
-      <div className="container trust-grid">
-        <Reveal><p className="eyebrow">Built to be believed</p><h2>Useful context.<br /><em>Honest signals.</em></h2></Reveal>
-        <StaggerGroup className="trust-cards">
-          <StaggerItem as="article" whileHover={{ y: -4, transition: { duration: 0.15, ease: [0.16, 1, 0.3, 1] } }}>
-            <Check /><div><h3>Honest by design</h3><p>Live and simulated data are always labelled. You should never have to guess what you&apos;re looking at.</p></div>
-          </StaggerItem>
-          <StaggerItem as="article" whileHover={{ y: -4, transition: { duration: 0.15, ease: [0.16, 1, 0.3, 1] } }}>
-            <BarChart3 /><div><h3>Correlations, not conclusions</h3><p>We surface possible links across feeds — and frame them as possibilities, not facts.</p></div>
-          </StaggerItem>
-        </StaggerGroup>
-      </div>
-    </section>
-  )
-}
-
-// Checkable facts only: see lib/sources.js (open providers), config/world-cities.js and lib/envelope.js (tags).
-const stats = [{ value: 7, decimals: 0, suffix: '', label: 'open data providers, no key needed' }, { value: 49, decimals: 0, suffix: '', label: 'world cities watched around the clock' }, { value: 5, decimals: 0, suffix: '', label: 'trust labels, so you know what is real' }]
-function Stats() {
-  return (
-    <section className="stats-section">
-      <StaggerGroup className="container stats-grid" stagger={0.12}>
-        {stats.map((stat) => (
-          <StaggerItem key={stat.label} as="div">
-            <strong><CountUp value={stat.value} decimals={stat.decimals} /><span>{stat.suffix}</span></strong>
-            <p>{stat.label}</p>
-          </StaggerItem>
-        ))}
-      </StaggerGroup>
-    </section>
-  )
-}
-
-function Closing() { return <section id="enter" className="closing-section"><div className="container closing-inner"><Reveal as="p" className="eyebrow">The city, made legible</Reveal><Reveal as="h2" delay={0.08}>Take a better pulse<br /><em>on where you live.</em></Reveal><Reveal as={MotionLink} to="/app" className="button button-primary" delay={0.16} whileTap={{ scale: 0.97, transition: { duration: 0.15 } }}>Enter the live app <ArrowRight /></Reveal></div></section> }
-function Footer({ onAbout }) { return <footer className="site-footer"><div className="container footer-inner"><Logo /><p>Clarity for living cities.</p><div><button type="button" onClick={onAbout}>About us</button><a href="#features">Features</a><a href="#top">Back to top ↑</a></div><small>© 2026 CitySync</small></div></footer> }
-
+/** The front page: one dark, continuous scene from the planet down to a street. */
 export default function LandingPage() {
   const [aboutOpen, setAboutOpen] = useState(false)
   const openAbout = useCallback(() => setAboutOpen(true), [])
   const closeAbout = useCallback(() => setAboutOpen(false), [])
+  useThemeColor('#04060e')
+  // On a phone, the action stays under the thumb once the hero's own button has scrolled away.
+  const [docked, setDocked] = useState(false)
+  const endRef = useRef(null)
+  useEffect(() => {
+    const onScroll = () => setDocked(window.scrollY > window.innerHeight * 0.9 && endRef.current.getBoundingClientRect().top > window.innerHeight * 0.8)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  const year = useMemo(() => new Date().getFullYear(), [])
   return (
-    <>
-      <ScrollProgressBar />
-      <Nav onAbout={openAbout} />
-      <main id="top"><Hero /><Problem /><HowItWorks /><Features /><TrustSection /><Stats /><Closing /></main>
-      <Footer onAbout={openAbout} />
+    <div className="mb ml" id="top">
+      <Header onAbout={openAbout} />
+      <main>
+        <Hero />
+        <Problem />
+        <RightNow />
+        <Steps />
+        <Trust />
+        <section ref={endRef} className="ml-section ml-end">
+          <Reveal as="h2" blur={0}>Take a better pulse<br /><em>on where you live.</em></Reveal>
+          <Link to="/app" className="ml-cta" onClick={tick}><Globe2 />Enter the live app</Link>
+        </section>
+      </main>
+      <footer className="ml-footer"><Logo /><p>Clarity for living cities.</p><button type="button" onClick={openAbout}>About us</button><small>© {year} CitySync</small></footer>
+      <div className="ml-dock" data-on={docked} inert={!docked}>
+        <Link to="/app" onClick={tick}><Globe2 />World</Link>
+        <Link to="/app/local" onClick={tick}><HeartPulse />My area</Link>
+      </div>
       <AboutUs open={aboutOpen} onClose={closeAbout} />
-    </>
+    </div>
   )
 }
