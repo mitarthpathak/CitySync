@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import Header from './Header.jsx'
-import ThemeButton from './ThemeButton.jsx'
 import GlobalView from './GlobalView.jsx'
 import LocalView from './LocalView.jsx'
 import EventPanel from './EventPanel.jsx'
 import DataSourcesPanel from './DataSourcesPanel.jsx'
+import CommandPalette from './CommandPalette.jsx'
+import { useGlobalEvents } from './useEvents.js'
 import { useSelectedLocation } from './useSelectedLocation.js'
+import { useTheme } from './useTheme.js'
+import { toLocation } from '../config/locations.config.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
 
 const TRANSITION_MS = 0.34 // ~340ms, within the requested 300-400ms range
@@ -26,31 +29,67 @@ function ViewIsland() {
   )
 }
 
+/** A named point for the Local view, from whatever an event knows about where it is. */
+const locationOfEvent = (e) => toLocation({
+  lat: e.lat,
+  lng: e.lng,
+  label: e.raw?.city ?? e.raw?.state ?? e.raw?.place ?? e.title.replace(/^[^:]{3,24}: /, ''),
+  admin: e.raw?.state,
+  region: [e.raw?.state, e.raw?.country].filter(Boolean).join(', '),
+})
+
 /**
- * Owns the Global ⇄ Local toggle, the shared theme, the selected-location and
- * selected-event state, and crossfades between the two views. GlobeView (expensive to
- * re-init) is kept permanently mounted and just has its render loop paused while hidden;
- * LocalView (cheap Leaflet map) mounts and unmounts normally.
+ * Owns the Global ⇄ Local toggle, the selected-event state, the search palette and the crossfade
+ * between the two views. GlobeView (expensive to re-init) is kept permanently mounted and just has
+ * its render loop paused while hidden; LocalView (cheap Leaflet map) mounts and unmounts normally.
  */
 export default function AppShell() {
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const view = pathname.replace(/\/+$/, '').endsWith('/local') ? 'local' : 'global'
   const reduced = useReducedMotion()
+  const { toggle: toggleTheme } = useTheme()
 
-  const [location, setLocation] = useSelectedLocation()
+  const { location, radiusKm, setLocation, setRadiusKm } = useSelectedLocation()
   const [selectedEvent, setSelectedEvent] = useState(null)
+  const [focus, setFocus] = useState(null) // { event, at }: where the globe should fly to
   const [showSources, setShowSources] = useState(false)
+  const [searching, setSearching] = useState(false)
+  // The palette searches the globe's events from either view, so it wakes the feed while open.
+  const globalFeed = useGlobalEvents(view === 'global' || searching)
+
+  const closeEvent = useCallback(() => setSelectedEvent(null), [])
+  const openSources = useCallback(() => setShowSources(true), [])
+  const closeSources = useCallback(() => setShowSources(false), [])
+  const openSearch = useCallback(() => setSearching(true), [])
+  const closeSearch = useCallback(() => setSearching(false), [])
+  const showGlobal = useCallback(() => navigate('/app'), [navigate])
+  const openLocal = useCallback((event) => {
+    setSelectedEvent(null)
+    setLocation(locationOfEvent(event))
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [setLocation])
+  /** Open an event's details and fly the globe to it. */
+  const focusEvent = useCallback((event) => {
+    setFocus({ event, at: Date.now() })
+    setSelectedEvent(event)
+  }, [])
+  const openEventOnGlobe = useCallback((event) => {
+    showGlobal()
+    focusEvent(event)
+  }, [showGlobal, focusEvent])
 
   // The app has its own palette; scope it to <body> while this screen is mounted.
   useEffect(() => {
-    const previousTitle = document.title
-    document.title = 'CitySync: Live overview'
     document.body.classList.add('cp-body')
-    return () => {
-      document.title = previousTitle
-      document.body.classList.remove('cp-body')
-    }
+    return () => document.body.classList.remove('cp-body')
   }, [])
+  const title = view === 'local' ? `${location.label} · CitySync` : 'CitySync: Live overview'
+  useEffect(() => {
+    const previousTitle = document.title
+    document.title = title
+    return () => { document.title = previousTitle }
+  }, [title])
 
   const transition = reduced ? { duration: 0 } : { duration: TRANSITION_MS, ease: EASE }
   const activeVariant = { opacity: 1, scale: 1 }
@@ -58,19 +97,20 @@ export default function AppShell() {
 
   return (
     <div className="cp-app">
-      <Header view={view} location={location} onOpenSources={() => setShowSources(true)} />
+      <Header onOpenSources={openSources} onOpenSearch={openSearch} />
       <ViewIsland />
       <main className="cp-main">
         <div className="cp-view-stack">
           {/* Always mounted: switching to Local must not tear down (and later re-init) the globe. */}
           <motion.div
-            className="cp-view-layer"
+            className="cp-view-layer cp-view-layer--global"
+            data-active={view === 'global'}
             animate={view === 'global' ? activeVariant : hiddenVariant}
+            initial={false}
             transition={transition}
-            style={{ pointerEvents: view === 'global' ? 'auto' : 'none' }}
-            aria-hidden={view !== 'global'}
+            inert={view !== 'global'}
           >
-            <GlobalView active={view === 'global'} onSelectEvent={setSelectedEvent} />
+            <GlobalView active={view === 'global'} feed={globalFeed} focus={focus} onFocusEvent={focusEvent} onSelectEvent={setSelectedEvent} />
           </motion.div>
 
           <AnimatePresence>
@@ -83,16 +123,16 @@ export default function AppShell() {
                 exit={reduced ? activeVariant : hiddenVariant}
                 transition={transition}
               >
-                <LocalView location={location} onLocationChange={setLocation} onSelectEvent={setSelectedEvent} />
+                <LocalView location={location} radiusKm={radiusKm} onLocationChange={setLocation} onRadiusChange={setRadiusKm} onSelectEvent={setSelectedEvent} onOpenSearch={openSearch} />
               </motion.div>
             )}
           </AnimatePresence>
         </div>
       </main>
 
-      <EventPanel event={selectedEvent} onClose={() => setSelectedEvent(null)} />
-      <DataSourcesPanel open={showSources} onClose={() => setShowSources(false)} />
-      <ThemeButton className="cp-float-theme" />
+      <EventPanel event={selectedEvent} onClose={closeEvent} onOpenLocal={view === 'global' ? openLocal : undefined} />
+      <DataSourcesPanel open={showSources} onClose={closeSources} />
+      <CommandPalette open={searching} onOpen={openSearch} onClose={closeSearch} events={globalFeed.events} onPlace={setLocation} onEvent={openEventOnGlobe} onGlobal={showGlobal} onSources={openSources} onToggleTheme={toggleTheme} />
 
       {/* A sibling of .cp-view-stack, not inside it: GlobalView's layer is
           transform-animated by framer-motion, and a transformed ancestor would

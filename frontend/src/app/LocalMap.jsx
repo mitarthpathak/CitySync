@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import { Circle, GeoJSON, MapContainer, Marker, Polyline, TileLayer, Tooltip } from 'react-leaflet'
 import MarkerClusterGroup from 'react-leaflet-cluster'
 import 'leaflet.markercluster/dist/MarkerCluster.css'
 import { LocateFixed, Map as MapIcon, Maximize2, Minimize2, Satellite } from 'lucide-react'
+import { layerOf } from '../lib/layers.js'
 import { toneOf } from '../lib/severity.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
 import { useTheme } from './useTheme.js'
@@ -31,8 +32,9 @@ const ZONE_COLOR = { light: '#2762c9', dark: '#6a9bff' }
 const TRANSIT_COLOR = { light: '#7a4fc4', dark: '#b894ff' }
 const ROUTE_COLOR = { light: '#1f8a5b', dark: '#5fd49a' }
 // Static JCTSL bus-route overlay, built by scripts/fetch-jctsl-ptal.js into frontend/public.
-const JCTSL_ROUTES_URL = '/data/jctsl-routes.geojson'
-const DEFAULT_ZOOM = 12
+const JCTSL_ROUTES_URL = `${import.meta.env.BASE_URL}data/jctsl-routes.geojson`
+/** Bounds of the whole search circle, so any radius fits any map size. */
+const boundsOf = (center, radiusKm) => L.latLng(center.lat, center.lng).toBounds(radiusKm * 2000)
 
 // Reuses the app's existing pin shape/markup (see the earlier illustrative LocalMap) as a
 // Leaflet divIcon, so a marker on the real map looks identical to before. `dashed` marks a
@@ -83,18 +85,22 @@ function clusterIcon(cluster) {
  * Theme (light/dark tiles) is read from the shared theme context, same as GlobeView, so
  * both children stay in sync without the parent having to pass it down explicitly.
  */
-export default function LocalMap({ center, events = [], radiusKm, wards = null, layers = {}, onSelectEvent }) {
+export default function LocalMap({ center, events = [], radiusKm, wards = null, showBusRoutes = false, layers = {}, loading = false, onSelectEvent }) {
   const { dark } = useTheme()
   const reduced = useReducedMotion()
   const theme = dark ? 'dark' : 'light'
 
   const mapRef = useRef(null)
+  const [map, setMap] = useState(null) // react-leaflet creates the map one render after mount
+  const attachMap = useCallback((instance) => { mapRef.current = instance; setMap(instance) }, [])
   const firstRender = useRef(true)
+  const onSelectRef = useRef(onSelectEvent) // Leaflet keeps the handlers it was given at mount
+  useEffect(() => { onSelectRef.current = onSelectEvent }, [onSelectEvent])
   const centerIcon = useMemo(() => pinIcon('blue', { halo: true }), [])
   const [busRoutes, setBusRoutes] = useState(null)
   const [satellite, setSatellite] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
-  const showTransit = layers.transit !== false
+  const showTransit = showBusRoutes && layers.transit !== false
   useEffect(() => {
     if (!showTransit || busRoutes) return
     fetch(JCTSL_ROUTES_URL).then((r) => (r.ok ? r.json() : null)).then(setBusRoutes).catch(() => {})
@@ -118,16 +124,28 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
     return () => clearTimeout(timer)
   }, [isFullscreen, reduced])
 
-  // Above 1100px the map fills the grid row's stretched height (see .cp-map in app.css), which
-  // changes as the side column's content (e.g. the incident feed) grows or shrinks - keep
-  // Leaflet's own size cache in sync whenever that actually happens, not just on our own toggles.
+  // The map's size changes after mount (it stretches to match the side column, goes fullscreen...).
+  // Tell Leaflet, and keep the whole circle in view until the visitor takes over.
+  const autoFit = useRef(true)
+  const fit = useRef(null)
+  fit.current = (options) => mapRef.current?.fitBounds(boundsOf(center, radiusKm), options)
   useEffect(() => {
-    const container = mapRef.current?.getContainer()
-    if (!container || typeof ResizeObserver === 'undefined') return undefined
-    const observer = new ResizeObserver(() => mapRef.current?.invalidateSize())
+    if (!map) return undefined
+    const container = map.getContainer()
+    const takeOver = () => { autoFit.current = false }
+    container.addEventListener('pointerdown', takeOver)
+    container.addEventListener('wheel', takeOver, { passive: true })
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize()
+      if (autoFit.current) fit.current({ animate: false })
+    })
     observer.observe(container)
-    return () => observer.disconnect()
-  }, [])
+    return () => {
+      observer.disconnect()
+      container.removeEventListener('pointerdown', takeOver)
+      container.removeEventListener('wheel', takeOver)
+    }
+  }, [map])
 
   // Bhuvan access routes carry their road geometry as [lng, lat] line arrays in raw.
   const accessRoutes = events.filter((e) => e.layer === 'access_routes' && layers.access_routes !== false && Array.isArray(e.raw?.route_geometry))
@@ -139,25 +157,61 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
       firstRender.current = false
       return
     }
-    mapRef.current?.flyTo([center.lat, center.lng], mapRef.current.getZoom(), { animate: !reduced, duration: reduced ? 0 : 1 })
-  }, [center.lat, center.lng, reduced])
+    autoFit.current = true
+    mapRef.current?.flyToBounds(boundsOf(center, radiusKm), { animate: !reduced, duration: reduced ? 0 : 1 })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `center` is read through its coordinates
+  }, [center.lat, center.lng, radiusKm, reduced])
 
-  const recenter = () => mapRef.current?.flyTo([center.lat, center.lng], DEFAULT_ZOOM, { animate: !reduced })
+  const recenter = () => {
+    autoFit.current = true
+    mapRef.current?.flyToBounds(boundsOf(center, radiusKm), { animate: !reduced })
+  }
   const wardStyle = (feature) => {
-    const score = Number(feature.properties.score || 0)
-    return { color: dark ? '#92b5ff' : '#245bb9', weight: 0.7, opacity: 0.55, fillColor: score >= 70 ? '#d34848' : score >= 35 ? '#d69b30' : '#3f80d8', fillOpacity: 0.12 + Math.min(score, 80) / 650 }
+    const { impact, exposure } = feature.properties
+    return {
+      color: dark ? '#92b5ff' : '#245bb9', weight: 0.7, opacity: 0.55,
+      fillColor: impact >= 50 ? '#d34848' : impact >= 20 ? '#d69b30' : '#3f80d8',
+      fillOpacity: 0.08 + Math.max(impact, exposure * 0.4) / 500,
+    }
+  }
+  /** A ward opens in the shared panel as a static, event-shaped record. */
+  const openWard = (p, layer) => {
+    const { lat, lng } = layer.getBounds().getCenter()
+    onSelectRef.current?.({
+      id: `ward-${p.ward_id}`,
+      type: 'ward',
+      title: p.ward_name,
+      lat,
+      lng,
+      timestamp: null,
+      severity: 1,
+      source: p.attribution,
+      isSimulated: false,
+      layer: 'wards',
+      tag: 'REAL_STATIC',
+      sourceUrl: p.official ? 'https://data.opencity.in/dataset/jaipur-municipal-corporation-wards-map' : null,
+      raw: {
+        scores: { Hazard: p.hazard, Exposure: p.exposure, Impact: p.impact },
+        population: p.population || null,
+        hospitals_schools_and_hubs: p.facilities,
+        note: `${p.official ? 'Official ward boundary.' : 'Custom zone, not an official ward.'} Hazard: strongest real signal inside the ward. Exposure: residents, relative to the most populous ward in view. Impact: the two combined.`,
+      },
+    })
   }
   const onEachWard = (feature, layer) => {
-    layer.bindTooltip(`${feature.properties.ward_name} · score ${feature.properties.score ?? 0}`, { sticky: true })
-    layer.on({ click: () => onSelectEvent?.({ id: `ward-${feature.properties.ward_id}`, type: 'civic', title: feature.properties.ward_name, lat: center.lat, lng: center.lng, timestamp: new Date().toISOString(), severity: Math.max(1, Math.ceil((feature.properties.score || 0) / 25)), source: feature.properties.official ? 'OpenCity.in — Jaipur Municipal Corporation Wards Map' : 'CityPulse custom zone', isSimulated: false, layer: 'wards', tag: 'REAL_STATIC', sourceUrl: 'https://data.opencity.in/dataset/jaipur-municipal-corporation-wards-map', ward_id: feature.properties.ward_id, raw: { hazard_score: feature.properties.hazard_score || 0, exposure_score: feature.properties.exposure_score || 0, impact: feature.properties.impact || 0, confidence_score: feature.properties.confidence_score || 0, facility_count: feature.properties.facility_count || 0, note: feature.properties.official ? 'Official ward geometry.' : 'Custom Amer zone, not an official ward.' } }) })
+    const p = feature.properties
+    const people = p.population ? ` · ~${p.population.toLocaleString()} people` : ''
+    layer.bindTooltip(document.createTextNode(`${p.ward_name}${people}`), { sticky: true })
+    layer.on({ click: () => openWard(p, layer) })
   }
+  // GeoJSON only reads its data on mount: a new key redraws it when a score really changed.
+  const wardsKey = useMemo(() => (wards ? wards.features.map((f) => `${f.properties.impact}.${f.properties.population}`).join() : ''), [wards])
 
   return (
     <div className={`cp-map${isFullscreen ? ' cp-map--fullscreen' : ''}`}>
       <MapContainer
-        ref={mapRef}
-        center={[center.lat, center.lng]}
-        zoom={DEFAULT_ZOOM}
+        ref={attachMap}
+        bounds={boundsOf(center, radiusKm)}
         minZoom={3}
         maxZoom={ESRI_MAX_ZOOM}
         className="cp-leaflet"
@@ -182,7 +236,7 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
 
         <Marker position={[center.lat, center.lng]} icon={centerIcon} />
 
-        {layers.wards !== false && wards && <GeoJSON data={wards} style={wardStyle} onEachFeature={onEachWard} />}
+        {layers.wards !== false && wards && <GeoJSON key={wardsKey} data={wards} style={wardStyle} onEachFeature={onEachWard} />}
 
         {showTransit && busRoutes && (
           <GeoJSON
@@ -204,20 +258,22 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
         ))}
 
         <MarkerClusterGroup iconCreateFunction={clusterIcon} showCoverageOnHover={false} spiderfyOnMaxZoom maxClusterRadius={50}>
-          {events.filter((event) => layers[event.layer] !== false && (layers.simulated !== false || event.tag !== 'SIMULATED')).map((event) => (
+          {events.filter((event) => layers[layerOf(event)] !== false && (layers.simulated !== false || !event.isSimulated)).map((event) => (
             <Marker
               key={event.id}
               position={[event.lat, event.lng]}
               icon={pinIcon(toneOf(event.severity), { dashed: event.tag === 'ESTIMATED' })}
+              title={event.title}
+              alt={event.title}
               eventHandlers={{ click: () => onSelectEvent?.(event) }}
             />
           ))}
         </MarkerClusterGroup>
       </MapContainer>
 
-      {layers.wards !== false && <p className="cp-ward-attribution">OpenCity.in — Jaipur Municipal Corporation Wards Map</p>}
+      {layers.wards !== false && wards && <p className="cp-ward-attribution">OpenCity.in — Jaipur Municipal Corporation Wards Map</p>}
 
-      {events.length === 0 && (
+      {!loading && events.length === 0 && (
         <p className="cp-map-empty">No active signals within {radiusKm} km of this location.</p>
       )}
 

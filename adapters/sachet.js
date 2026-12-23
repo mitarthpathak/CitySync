@@ -2,6 +2,7 @@
 
 const { fetchText, mapLimit } = require('../lib/http');
 const { makeEvent } = require('../lib/event');
+const { classifyHazard } = require('../lib/hazards');
 const { findIndianState, findImdCentre } = require('../lib/gazetteer');
 
 // NDMA SACHET: India's official CAP 1.2 alerting platform (IMD, CWC, state SDMAs). Keyless.
@@ -45,6 +46,24 @@ function parseRss(xml) {
   }));
 }
 
+/**
+ * The same URL now often answers with the feed already rendered to HTML (<dd><a href>title</a></dd>
+ * <dt>..<span class="comments">date</span></dt>). It carries title, CAP link and date, which is
+ * all the pipeline needs: everything else is read from the CAP file itself.
+ */
+function parseHtmlFeed(html) {
+  const row = /<dd>\s*<a\s+href="([^"]*FetchXMLFile[^"]*)"[^>]*>([\s\S]*?)<\/a>\s*<\/dd>\s*<dt>[\s\S]*?<span class="comments">([^<]*)<\/span>/gi;
+  return [...html.matchAll(row)].map(([, href, title, date]) => {
+    const link = decode(href);
+    return { title: decode(title), link, author: '', category: '', guid: /identifier=([^&]+)/.exec(link)?.[1] ?? link, pubDate: date.trim() };
+  });
+}
+
+const parseFeed = (body) => {
+  const items = parseRss(body);
+  return items.length ? items : parseHtmlFeed(body);
+};
+
 function parseCap(xml) {
   if (!/<(?:\w+:)?alert[\s>]/i.test(xml)) throw new Error('not a CAP document');
   const infos = blocks(xml, 'info');
@@ -80,9 +99,9 @@ async function getCap(item) {
 function locate(item, cap) {
   const state =
     findIndianState(cap?.areaDesc) ?? findIndianState(cap?.sender) ?? findIndianState(item.author) ?? findIndianState(item.title);
-  if (state) return { name: state.name, lat: state.lat, lng: state.lng, basis: 'state centroid' };
+  if (state) return { name: state.name, lat: state.lat, lng: state.lng, state: state.name, basis: 'state centroid' };
   const imd = findImdCentre(item.author) ?? findImdCentre(cap?.sender);
-  if (imd) return { name: `${imd.state} (${imd.name})`, lat: imd.lat, lng: imd.lng, basis: 'issuing IMD office' };
+  if (imd) return { name: `${imd.state} (${imd.name})`, lat: imd.lat, lng: imd.lng, state: imd.state, basis: 'issuing IMD office' };
   return null;
 }
 
@@ -95,8 +114,8 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g
 let lastStats = null;
 
 async function fetchSachet() {
-  const items = parseRss(await fetchText(RSS_URL, { timeoutMs: 15000, accept: 'application/rss+xml, application/xml' }));
-  if (!items.length) throw new Error('RSS feed had no <item> entries');
+  const items = parseFeed(await fetchText(RSS_URL, { timeoutMs: 15000, accept: 'application/rss+xml, application/xml' }));
+  if (!items.length) throw new Error('feed had no alert entries (neither RSS nor HTML)');
 
   const now = Date.now();
   const recent = items
@@ -156,6 +175,8 @@ async function fetchSachet() {
           sourceUrl: newest.item.link,
           raw: {
             hazard,
+            hazard_kind: classifyHazard(hazard).kind,
+            country: 'India',
             issuedBy: issuers.join(', '),
             activeAlerts: n,
             capSeverity: newest.cap?.severity || null,
@@ -164,6 +185,7 @@ async function fetchSachet() {
             expires: latestExpiry ? new Date(latestExpiry).toISOString() : null,
             headline: newest.cap?.headline || newest.item.title,
             areas: areas.slice(0, 8),
+            state: where.state,
             placedAt: where.basis,
           },
         }),
@@ -184,4 +206,4 @@ async function fetchSachet() {
 
 const getSachetStats = () => lastStats;
 
-module.exports = { fetchSachet, getSachetStats, parseCap, parseRss };
+module.exports = { fetchSachet, getSachetStats, parseCap, parseRss, parseHtmlFeed, parseFeed };

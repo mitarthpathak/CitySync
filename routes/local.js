@@ -1,34 +1,30 @@
 'use strict';
 
-// Stub for feat/local. Owned by feat/local past this point - see docs/CONTRACT.md.
-// Real version: a scheduled job in jobs/local/** calls writeCache('local', ...) on
-// an interval; adapters live in adapters/local/**; thresholds in config/local/**.
-// This stub writes one placeholder envelope at require-time purely so the route
-// has something honest to serve before that job exists.
+// GET /api/local?lat=..&lng=..&radius=..&admin=..   (defaults to Amer, 15 km)
+// One point's pulse, possible links, brief, conditions and applicable official alerts, in the
+// shared envelope (docs/CONTRACT.md). Reads caches only: a place nobody has looked at yet
+// starts a background fetch and answers with data.pending = true (poll again shortly).
+// `admin` is the point's state / province name when the client knows it; it decides which
+// state-wide alerts apply.
 
 const express = require('express');
-const { writeCache, readCache } = require('../lib/cache');
 const { TAGS, envelope } = require('../lib/envelope');
-
-writeCache(
-  'local',
-  envelope({
-    data: { message: 'feat/local has not implemented a scheduled job yet' },
-    source: 'stub',
-    tag: TAGS.SIMULATED,
-    confidence: 0,
-  }),
-);
+const { buildArea } = require('../lib/area');
+const { parseCenter, parseRadius, parseAdmin } = require('../lib/params');
 
 const router = express.Router();
 
-// GET /api/local - reads the cache only, never calls an external API.
-router.get('/', (req, res) => {
-  const snapshot = readCache('local');
-  if (!snapshot) {
-    return res.status(503).json(envelope({ source: 'local', tag: TAGS.SIMULATED, confidence: 0, error: 'not ready: no scheduled job has run yet' }));
-  }
-  res.json(snapshot);
+router.get('/', async (req, res) => {
+  const data = await buildArea({ center: parseCenter(req.query), radiusKm: parseRadius(req.query), admin: parseAdmin(req.query) });
+  const { weather, air } = data.conditions;
+  const have = [weather.current, air.current].filter(Boolean).length;
+  res.json(envelope({
+    data,
+    source: 'CitySync fusion (Open-Meteo, official alerts, local feeds)',
+    tag: TAGS.ESTIMATED, // derived: a heuristic over real inputs, never itself a measurement
+    stale: Boolean((weather.current && weather.error) || (air.current && air.error)),
+    confidence: data.pending ? 0.2 : [0.3, 0.6, 0.9][have],
+  }));
 });
 
 module.exports = router;

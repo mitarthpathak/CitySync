@@ -1,129 +1,148 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
 const express = require('express');
 const cors = require('cors');
-const { spawn } = require('child_process');
+const compression = require('compression');
 const config = require('./lib/config');
-const { getEvents, getSourceReport, getSourcesApiReport, startScheduler } = require('./lib/normalize');
-const { LAYERS } = require('./lib/event');
+const { getEvents, getSourceReport, getSourcesApiReport, startScheduler, stopScheduler } = require('./lib/normalize');
 const { loadMockEvents, MOCK_PATH } = require('./lib/mock');
 const { AMER, LOCAL_RADIUS_KM } = require('./lib/geo');
 const { wards, getWard } = require('./lib/wards');
-const { buildBrief } = require('./lib/brief');
-const { prefetchHourlyForecast } = require('./adapters/hourlyForecast');
-
-const SCOPES = ['global', 'local'];
+const { buildArea } = require('./lib/area');
+const { rateLimit } = require('./lib/rateLimit');
+const { readJson } = require('./lib/runtimeCache');
+const { parseCenter, parseRadius, parseScope, parseLayers, parseMinSeverity, parseLimit, parseAdmin } = require('./lib/params');
+const { prefetchPoint } = require('./adapters/pointConditions');
+const { stream, closeStreams } = require('./routes/stream');
 
 const app = express();
-app.use(cors()); // all origins: the frontend is a separate Vite dev server
+app.disable('x-powered-by');
+app.set('trust proxy', config.trustProxy);
+app.use((req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
+  next();
+});
+app.use(cors(config.corsOrigins.length ? { origin: config.corsOrigins } : {})); // default: any origin (public read-only data)
+app.use(compression());
+app.use(['/events', '/events.geojson', '/health', '/api'], rateLimit(config.rateLimitPerMinute), (req, res, next) => {
+  res.set('Cache-Control', 'no-cache'); // always revalidate; an unchanged answer is a bodyless 304
+  next();
+});
+
+async function queryEvents(query) {
+  const scope = parseScope(query);
+  const center = scope === 'local' ? parseCenter(query) : null;
+  const events = await getEvents(scope, parseLayers(query), center, parseRadius(query));
+  const minSeverity = parseMinSeverity(query);
+  const limit = parseLimit(query);
+  const kept = minSeverity > 1 ? events.filter((e) => e.severity >= minSeverity) : events;
+  return Number.isFinite(limit) ? kept.slice(0, limit) : kept;
+}
 
 // GET /events?scope=global|local  (default global)
-//            &layers=news,alerts,weather  (optional; default all layers)
-//            &lat=..&lng=..  (optional, local scope only; defaults to Amer)
+//            &layers=news,alerts,weather   (optional; default all layers)
+//            &lat=..&lng=..&radius=..      (local scope; defaults to Amer, 15 km)
+//            &minSeverity=1..5&limit=..    (optional)
 // Always answered from the in-memory cache; never triggers an upstream call.
-app.get('/events', async (req, res, next) => {
-  const scope = String(req.query.scope ?? 'global').toLowerCase();
-  if (!SCOPES.includes(scope)) {
-    return res.status(400).json({ error: `scope must be one of: ${SCOPES.join(', ')}` });
-  }
-  let layers = null;
-  if (req.query.layers !== undefined) {
-    layers = String(req.query.layers).split(',').map((l) => l.trim().toLowerCase()).filter(Boolean);
-    const unknown = layers.filter((l) => !LAYERS.includes(l));
-    if (unknown.length) {
-      return res.status(400).json({ error: `unknown layer(s): ${unknown.join(', ')}. Valid: ${LAYERS.join(', ')}` });
-    }
-  }
-  let center = null;
-  if (scope === 'local' && req.query.lat !== undefined && req.query.lng !== undefined) {
-    const lat = Number(req.query.lat);
-    const lng = Number(req.query.lng);
-    if (Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180) {
-      center = { lat, lng };
-    }
-  }
-  try {
-    res.json(await getEvents(scope, layers, center));
-  } catch (err) {
-    next(err);
-  }
+app.get('/events', async (req, res) => {
+  res.json(await queryEvents(req.query));
+});
+
+// Same query, as GeoJSON: drops straight into QGIS, kepler.gl, Leaflet, geojson.io...
+app.get('/events.geojson', async (req, res) => {
+  const events = await queryEvents(req.query);
+  res.type('application/geo+json').send(JSON.stringify({
+    type: 'FeatureCollection',
+    features: events.map(({ lat, lng, id, ...properties }) => ({ type: 'Feature', id, geometry: { type: 'Point', coordinates: [lng, lat] }, properties })),
+  }));
 });
 
 // GET /health
 //   feeds   { key: status }  (legacy shape, kept)
 //   sources { key: { label, layer, status: live|mock|down|disabled, stale, count, lastSuccess, lastError, ... } }
 //   layers  { layer: eventCount }
-//   liveSources  number of real (non-simulated) sources currently live
-app.get('/health', async (req, res, next) => {
-  try {
-    const { events, feeds, sources, layers, liveSources } = await getSourceReport();
-    res.json({ status: 'ok', mode: config.useMock ? 'mock' : 'live', feeds, count: events.length, liveSources, layers, sources });
-  } catch (err) {
-    next(err);
-  }
+//   liveSources  number of real, non-static sources currently live
+app.get('/health', async (req, res) => {
+  const { events, feeds, sources, layers, liveSources } = await getSourceReport();
+  res.json({ status: 'ok', mode: config.useMock ? 'mock' : 'live', feeds, count: events.length, liveSources, layers, sources });
 });
-app.get('/api/wards', (req, res) => res.json(wards));
-app.get('/api/wards/:id', (req, res) => { const ward = getWard(req.params.id); return ward ? res.json(ward) : res.status(404).json({ error: 'ward not found' }); });
+
+app.get('/api/wards', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=86400').json(wards);
+});
+app.get('/api/wards/:id', (req, res) => {
+  const ward = getWard(req.params.id);
+  return ward ? res.json(ward) : res.status(404).json({ error: 'ward not found' });
+});
 
 // GET /api/brief?lat=..&lng=..  (defaults to Amer)
 // One-line "now + next hours + what to do" summary for a point, plus the structured items.
-// Reads cached events and the point's cached hourly forecast; a cold point starts a
-// background forecast fetch and answers with forecast.pending=true (poll again shortly).
-app.get('/api/brief', async (req, res, next) => {
-  const lat = Number(req.query.lat);
-  const lng = Number(req.query.lng);
-  const center = Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180 ? { lat, lng } : { ...AMER };
-  try {
-    res.json(await buildBrief(center));
-  } catch (err) {
-    next(err);
-  }
+// The Local view reads the richer /api/local; this one is kept for simple clients.
+app.get('/api/brief', async (req, res) => {
+  const { brief } = await buildArea({ center: parseCenter(req.query), radiusKm: parseRadius(req.query), admin: parseAdmin(req.query) });
+  res.json(brief);
 });
 
 // GET /api/sources - one row per source (live and planned/disabled), for the frontend's
 // "Data Sources" panel. keyConfigured is a boolean only; no key value is ever included.
-app.get('/api/sources', async (req, res, next) => {
-  try {
-    res.json(await getSourcesApiReport());
-  } catch (err) {
-    next(err);
-  }
+app.get('/api/sources', async (req, res) => {
+  res.json(await getSourcesApiReport());
 });
 
-// feat/local and feat/globe's cache-backed pipeline (see docs/CONTRACT.md). Additive:
-// the routes above are untouched.
+app.get('/api/stream', stream);
 app.use('/api/local', require('./routes/local'));
 app.use('/api/globe', require('./routes/globe'));
+
+// One-process deployment: when the frontend has been built, serve it from the same origin.
+const DIST = path.join(__dirname, 'frontend', 'dist');
+if (fs.existsSync(path.join(DIST, 'index.html'))) {
+  app.use('/assets', express.static(path.join(DIST, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }));
+  app.use(express.static(DIST));
+  // Client-side routes only: an unknown API path must stay a JSON 404.
+  app.get(['/app', '/app/{*rest}', '/contract-demo'], (req, res) => res.sendFile(path.join(DIST, 'index.html')));
+}
 
 app.use((req, res) => res.status(404).json({ error: 'not found' }));
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
-  console.error('[server] request failed:', err);
-  res.status(500).json({ error: 'internal error' });
+  const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) console.error('[server] request failed:', err);
+  res.status(status).json({ error: status === 500 ? 'internal error' : err.message });
 });
 
-// Safety net: a stray rejected promise must not take the server down.
-process.on('unhandledRejection', (reason) => {
-  console.error('[server] unhandled rejection:', reason);
-});
+const EXPOSURE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/** Rebuild the OSM facility snapshot in a child process, only when it is over a week old. */
+function refreshExposureIfOld() {
+  try {
+    if (Date.now() - Date.parse(readJson('jaipur-exposure.json').updatedAt) < EXPOSURE_MAX_AGE_MS) return;
+  } catch { /* missing or broken: rebuild */ }
+  spawn(process.execPath, ['scripts/fetch-exposure.js', '--runtime'], { cwd: __dirname, stdio: 'ignore', windowsHide: true }).unref();
+}
 
 if (require.main === module) {
-  const server = app.listen(config.port, () => {
+  // Safety net: a stray rejected promise must not take the server down.
+  process.on('unhandledRejection', (reason) => {
+    console.error('[server] unhandled rejection:', reason);
+  });
+
+  const server = app.listen(config.port, (listenError) => {
+    if (listenError) return; // Express 5 also reports it here; handled by the 'error' listener below
     console.log(`CitySync API listening on http://localhost:${config.port}`);
     console.log(
       config.useMock
-        ? '[mode] USE_MOCK=true - serving events.json only, no network calls'
+        ? '[mode] USE_MOCK=true - events.json + bundled datasets, no network calls'
         : `[mode] live feeds (USGS, Open-Meteo + world city grid, GDELT, NDMA SACHET, WMO SWIC, GDACS) + simulated Amer feed; local scope = ${LOCAL_RADIUS_KM} km around ${AMER.lat}, ${AMER.lng}`,
     );
     loadMockEvents().then((mock) => console.log(`[mock] ${MOCK_PATH} - ${mock.length} valid event(s)`));
-    // Populate the slow Overpass exposure snapshot asynchronously on startup; the exposure
-    // adapter only ever reads its file, never triggers this itself.
-    const exposureBuild = spawn(process.execPath, ['scripts/fetch-exposure.js'], { cwd: __dirname, stdio: 'ignore', windowsHide: true });
-    exposureBuild.unref();
-    // Background refresh: every source on its own timer (including the ones above);
-    // endpoints only read the cache.
-    if (!config.useMock) prefetchHourlyForecast(AMER.lat, AMER.lng);
+    if (!config.useMock) {
+      refreshExposureIfOld();
+      prefetchPoint(AMER.lat, AMER.lng);
+    }
+    // Background refresh: every source on its own timer; endpoints only read the cache.
     startScheduler().catch((err) => console.error('[server] scheduler failed to start:', err));
   });
   server.on('error', (err) => {
@@ -134,6 +153,15 @@ if (require.main === module) {
     );
     process.exit(1);
   });
+
+  const shutdown = () => {
+    stopScheduler();
+    closeStreams();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 module.exports = app;

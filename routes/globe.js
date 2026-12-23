@@ -1,34 +1,36 @@
 'use strict';
 
-// Stub for feat/globe. Owned by feat/globe past this point - see docs/CONTRACT.md.
-// Real version: a scheduled job in jobs/globe/** calls writeCache('globe', ...) on
-// an interval; adapters live in adapters/globe/**; thresholds in config/globe/**.
-// This stub writes one placeholder envelope at require-time purely so the route
-// has something honest to serve before that job exists.
+// GET /api/globe - compound hotspots: places where independent kinds of serious signal coincide,
+// in the shared envelope (docs/CONTRACT.md). Recomputed only when the underlying data changed.
 
 const express = require('express');
-const { writeCache, readCache } = require('../lib/cache');
 const { TAGS, envelope } = require('../lib/envelope');
-
-writeCache(
-  'globe',
-  envelope({
-    data: { message: 'feat/globe has not implemented a scheduled job yet' },
-    source: 'stub',
-    tag: TAGS.SIMULATED,
-    confidence: 0,
-  }),
-);
+const { getSnapshot } = require('../lib/normalize');
+const { findHotspots } = require('../lib/hotspots');
+const { hotspots: H } = require('../lib/heuristics');
+const { writeCache, readCache } = require('../lib/cache');
 
 const router = express.Router();
 
-// GET /api/globe - reads the cache only, never calls an external API.
-router.get('/', (req, res) => {
-  const snapshot = readCache('globe');
-  if (!snapshot) {
-    return res.status(503).json(envelope({ source: 'globe', tag: TAGS.SIMULATED, confidence: 0, error: 'not ready: no scheduled job has run yet' }));
+router.get('/', async (req, res) => {
+  const { events, version } = await getSnapshot();
+  let hit = readCache('globe');
+  if (hit?.version !== version) {
+    hit = {
+      version,
+      body: envelope({
+        data: {
+          hotspots: findHotspots(events),
+          method: `Severity ${H.minSeverity}+ signals from at least ${H.minFamilies} independent kinds of source within ${H.radiusKm} km. Co-occurrence, not a confirmed common cause.`,
+        },
+        source: 'CitySync fusion',
+        tag: TAGS.ESTIMATED,
+        confidence: 0.7,
+      }),
+    };
+    writeCache('globe', hit);
   }
-  res.json(snapshot);
+  res.json(hit.body);
 });
 
 module.exports = router;

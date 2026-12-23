@@ -4,8 +4,9 @@ import * as THREE from 'three'
 import { Map as MapIcon, Satellite } from 'lucide-react'
 import { colorOf, nameOf } from '../lib/severity.js'
 import { formatAgo } from '../lib/time.js'
+import { useElementSize } from '../lib/useElementSize.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
-import { LAYER_BY_ID, TAGS, layerOf, tagOf } from '../lib/layers.js'
+import { TAGS, layerLabel, layerOf, tagOf } from '../lib/layers.js'
 import { useTheme } from './useTheme.js'
 import './GlobeView.css'
 
@@ -129,7 +130,10 @@ function probeTile(url, timeoutMs = PROBE_TIMEOUT_MS) {
 //   news         small, dim diamond (weakest signal, deliberately recessive)
 //   anomaly      bold outlined ring: reads as "something unusual here"
 //   climate      small outlined square (daily, not live)
-//   simulated    plain soft dot, as before
+//   aqi_station  the station glyph, smaller: a measurement at a point
+//   flood / rain drop shape (rain fainter: it is only a probability)
+//   traffic      solid diamond, brighter than news
+//   simulated    plain soft dot
 //
 // RINGS are deliberately subtle: faint, slow, small, and only for official alerts and M4.5+
 // earthquakes (one per spot, capped at MAX_RINGS = 30). Their radius is scaled by the camera
@@ -160,6 +164,10 @@ function lookOf(d) {
     case 'news': return { tex: 'diamond', color, opacity: 0.38, scale: 1.4 }
     case 'anomaly': return { tex: 'outline', color, opacity: 1, scale: 3.4 }
     case 'climate': return { tex: 'square', color, opacity: 0.75, scale: 1.8 }
+    case 'aqi_station': return { tex: 'glyph', color, opacity: 0.85, scale: 1.5 }
+    case 'flood_forecast': return { tex: 'drop', color, opacity: 0.95, scale: 2.4 }
+    case 'rain_forecast': return { tex: 'drop', color, opacity: 0.6, scale: 1.8 }
+    case 'traffic': return { tex: 'diamond', color, opacity: 0.85, scale: 1.5 }
     default: return { tex: 'glow', color, opacity: 0.55, scale: 1.4 + d.severity * 0.3 }
   }
 }
@@ -266,6 +274,16 @@ function createTextures() {
       ctx.fillStyle = 'rgba(255,255,255,0.9)'
       ctx.beginPath(); ctx.moveTo(c, 18); ctx.lineTo(110, c); ctx.lineTo(c, 110); ctx.lineTo(18, c); ctx.closePath(); ctx.fill()
     }),
+    // river and rain forecasts: a drop
+    drop: canvasTexture((ctx) => {
+      ctx.fillStyle = '#fff'
+      ctx.beginPath()
+      ctx.moveTo(c, 12)
+      ctx.bezierCurveTo(78, 40, 98, 58, 98, 80)
+      ctx.arc(c, 80, 34, 0, Math.PI)
+      ctx.bezierCurveTo(30, 58, 50, 40, c, 12)
+      ctx.fill()
+    }),
     // climate: outlined square
     square: canvasTexture((ctx) => {
       ctx.strokeStyle = '#fff'
@@ -312,7 +330,7 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => HTML_ESCAP
 // Event titles come from third-party feeds, and the globe tooltip is rendered as HTML: always escape.
 function pointLabel(e) {
   if (e.isCluster) {
-    const parts = Object.entries(e.byLayer).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${n} ${esc(LAYER_BY_ID[id]?.label ?? id)}`)
+    const parts = Object.entries(e.byLayer).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${n} ${esc(layerLabel(id))}`)
     return (
       `<div class="gv-tip">` +
       `<div class="gv-tip-title">${e.count} events in this area</div>` +
@@ -328,7 +346,7 @@ function pointLabel(e) {
     `<div class="gv-tip-title">${esc(e.title)}</div>` +
     `<div class="gv-tip-meta">` +
     `<i class="gv-tip-dot" style="background:${colorOf(e.severity)}"></i>` +
-    `<span>${esc(LAYER_BY_ID[layerOf(e)]?.label)} · ${esc(e.source)}</span>` +
+    `<span>${esc(layerLabel(layerOf(e)))} · ${esc(e.source)}</span>` +
     `<span>${esc(nameOf(e.severity))} (${e.severity})${time ? ` · ${esc(time)}` : ''}</span>` +
     (badge ? `<b class="gv-tip-tag" data-tag="${esc(tagOf(e))}">${esc(badge)}</b>` : '') +
     `</div></div>`
@@ -424,26 +442,6 @@ const toEvent = ({ id, type, title, lat, lng, timestamp, severity, source, isSim
 })
 
 // ---- small hooks ----------------------------------------------------------
-
-/** Track an element's size (throttled to one update per frame). */
-function useElementSize(ref) {
-  const [size, setSize] = useState({ width: 0, height: 0 })
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return undefined
-    let frame = 0
-    const observer = new ResizeObserver(([entry]) => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        const { width, height } = entry.contentRect
-        setSize((s) => (s.width === Math.round(width) && s.height === Math.round(height) ? s : { width: Math.round(width), height: Math.round(height) }))
-      })
-    })
-    observer.observe(el)
-    return () => { cancelAnimationFrame(frame); observer.disconnect() }
-  }, [ref])
-  return size
-}
 
 function readStoredMode() {
   try {
@@ -660,9 +658,13 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     if (!active) globe.pauseAnimation?.() // AppShell may mount this while the Local view is showing
   }, [active])
 
+  // Live camera position, written straight to the DOM: onZoom fires every frame.
+  const coordsRef = useRef(null)
+
   // Re-cluster only when the zoom crosses a level boundary (onZoom fires every frame).
-  const handleZoom = useCallback(({ altitude }) => {
+  const handleZoom = useCallback(({ lat, lng, altitude }) => {
     if (!Number.isFinite(altitude)) return
+    if (coordsRef.current) coordsRef.current.textContent = `${Math.abs(lat).toFixed(0)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lng).toFixed(0)}°${lng < 0 ? 'W' : 'E'}`
     setCellDeg(clusterCellDeg(altitude))
     zoomRef.current = ringZoomScale(altitude) // read by the ring accessors at each new pulse
   }, [])
@@ -816,9 +818,11 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
 
       {useTiles && <p className="gv-tile-credit">{TILE_ATTRIBUTION[mode]}</p>}
 
+      <span ref={coordsRef} className="gv-coords" aria-hidden="true" />
+
       <p className="gv-status" data-status={status} aria-live="polite">
         <i aria-hidden="true" />
-        {status === 'live' && `${shown} events${hidden > 0 ? ` (${hidden} on hidden layers)` : ''}${clusters.length ? ` · ${clusters.length} crowded areas` : ''}${lastUpdated ? ` · updated ${lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}`}
+        {status === 'live' && `${shown} events${hidden > 0 ? ` (${hidden} filtered out)` : ''}${clusters.length ? ` · ${clusters.length} crowded areas` : ''}${lastUpdated ? ` · updated ${lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}`}
         {status === 'loading' && 'Loading events…'}
         {status === 'offline' && `Can't reach the events API, retrying${events.length ? ' (showing last data)' : ''}`}
       </p>

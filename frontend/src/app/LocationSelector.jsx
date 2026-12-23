@@ -1,22 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
-import { LocateFixed, X } from 'lucide-react'
-import { DEFAULT_LOCATION, LOCATIONS, findLocationById, toCustomLocation } from '../config/locations.config.js'
-import { LOCAL_RADIUS_KM } from './useEvents.js'
+import { LocateFixed, Search, X } from 'lucide-react'
+import { LOCATIONS, RADII_KM, findLocationById, toLocation } from '../config/locations.config.js'
 
 const NOTE_TEXT = {
-  denied: "Location permission denied — showing Amer, Jaipur.",
-  unavailable: "Location isn't available on this device — showing Amer, Jaipur.",
-  timeout: "Location request timed out — showing Amer, Jaipur.",
-  error: "Couldn't get your location — showing Amer, Jaipur.",
+  denied: 'Location permission denied. Pick or search for a place instead.',
+  unavailable: "Location isn't available on this device. Pick or search for a place instead.",
+  timeout: 'Location request timed out. Try again, or search for a place.',
+  error: "Couldn't get your location. Pick or search for a place instead.",
 }
 const NOTE_AUTOHIDE_MS = 6000
 
 /**
- * Chooses the point that drives the LOCAL view: a preset dropdown, or "Use my location"
- * via the browser Geolocation API. Every failure mode falls back to the default location
- * without ever blocking the UI (a small dismissible note explains what happened).
+ * Chooses the point and radius that drive the LOCAL view: presets, a search for any place, or the
+ * browser's own location. When that fails, the current place stays and a short note says why.
  */
-export default function LocationSelector({ location, onChange }) {
+export default function LocationSelector({ location, radiusKm, onChange, onRadiusChange, onOpenSearch }) {
   const [locating, setLocating] = useState(false)
   const [note, setNote] = useState(null) // null | 'denied' | 'unavailable' | 'timeout' | 'error'
   const noteTimer = useRef(0)
@@ -33,7 +31,6 @@ export default function LocationSelector({ location, onChange }) {
     // A truthiness check, not `'geolocation' in navigator`: some environments expose the
     // property as null/undefined rather than omitting it, and either way there's nothing to call.
     if (!navigator.geolocation) {
-      onChange(DEFAULT_LOCATION)
       showNote('unavailable')
       return
     }
@@ -42,11 +39,12 @@ export default function LocationSelector({ location, onChange }) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
           setLocating(false)
-          onChange(toCustomLocation(position.coords.latitude, position.coords.longitude))
+          // ~100 m is plenty for a neighbourhood view, and the point ends up in a shareable link
+          const round = (n) => Math.round(n * 1000) / 1000
+          onChange(toLocation({ lat: round(position.coords.latitude), lng: round(position.coords.longitude), label: 'My location' }))
         },
         (error) => {
           setLocating(false)
-          onChange(DEFAULT_LOCATION)
           // 1 = PERMISSION_DENIED, 2 = POSITION_UNAVAILABLE, 3 = TIMEOUT (GeolocationPositionError)
           showNote(error.code === 1 ? 'denied' : error.code === 2 ? 'unavailable' : error.code === 3 ? 'timeout' : 'error')
         },
@@ -56,7 +54,6 @@ export default function LocationSelector({ location, onChange }) {
       // A non-standard geolocation shim that throws synchronously instead of using the
       // error callback; still never leave the UI stuck (button disabled, no feedback).
       setLocating(false)
-      onChange(DEFAULT_LOCATION)
       showNote('error')
     }
   }
@@ -74,14 +71,21 @@ export default function LocationSelector({ location, onChange }) {
           {locating ? 'Locating…' : 'Use my location'}
         </button>
 
-        <select className="cp-locselect" value={location.id === 'custom' ? 'custom' : location.id} onChange={onPreset} aria-label="Preset location">
-          {location.id === 'custom' && <option value="custom">My location (current)</option>}
+        <select className="cp-locselect" value={location.id} onChange={onPreset} aria-label="Preset location">
+          {location.id === 'custom' && <option value="custom">{location.label}</option>}
           {LOCATIONS.map((loc) => (
             <option key={loc.id} value={loc.id}>{loc.label}</option>
           ))}
         </select>
 
-        <span className="cp-locradius">Showing events within {LOCAL_RADIUS_KM} km</span>
+        <button type="button" className="cp-locbtn" onClick={onOpenSearch}><Search />Search any place</button>
+
+        <label className="cp-locradius">
+          Within
+          <select className="cp-locselect" value={radiusKm} onChange={(e) => onRadiusChange(Number(e.target.value))}>
+            {RADII_KM.map((km) => <option key={km} value={km}>{km} km</option>)}
+          </select>
+        </label>
       </div>
 
       {note && (

@@ -65,8 +65,8 @@
   {
     "name": "SMS Hospital, Jaipur",
     "confidence": "reported",
-    "lat": 26.9806352,
-    "lng": 75.7613544,
+    "lat": 26.9060159,
+    "lng": 75.8161049,
     "geocoder": "Nominatim (one-time build cache)"
   },
   {

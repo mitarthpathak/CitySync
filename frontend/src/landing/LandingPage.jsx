@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, BarChart3, Check, ChevronDown, Circle, CloudRain, Globe2, Menu, Moon, Radio, ShieldCheck, Sun, Waves, Wind, X } from 'lucide-react'
+import { useTheme } from '../app/useTheme.js'
 import AboutUs from './AboutUs'
 import { CountUp, EntryFade, MotionLink, Reveal, ScrollProgressBar, StaggerGroup, StaggerItem } from './motion'
 
@@ -30,13 +31,7 @@ function Logo() {
 }
 
 function ThemeToggle() {
-  const [dark, setDark] = useState(false)
-  useEffect(() => { setDark(document.documentElement.classList.contains('dark')) }, [])
-  const toggle = () => {
-    const next = !dark
-    setDark(next)
-    document.documentElement.classList.toggle('dark', next)
-  }
+  const { dark, toggle } = useTheme()
   return <button className="icon-button" onClick={toggle} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>{dark ? <Sun /> : <Moon />}</button>
 }
 
@@ -192,7 +187,8 @@ function TrustSection() {
   )
 }
 
-const stats = [{ value: 24, decimals: 0, suffix: '+', label: 'live feeds fused' }, { value: 2.4, decimals: 1, suffix: 'M', label: 'events processed daily' }, { value: 10, decimals: 0, suffix: 's', label: 'to understand an area' }]
+// Checkable facts only: see lib/sources.js (open providers), config/world-cities.js and lib/envelope.js (tags).
+const stats = [{ value: 7, decimals: 0, suffix: '', label: 'open data providers, no key needed' }, { value: 49, decimals: 0, suffix: '', label: 'world cities watched around the clock' }, { value: 5, decimals: 0, suffix: '', label: 'trust labels, so you know what is real' }]
 function Stats() {
   return (
     <section className="stats-section">
