@@ -24,6 +24,17 @@ npm run preview    # serve the production build
 
 Both views read live events from the backend (`../server.js`, port 3000), so start that too (`npm start` in the project root). Without it, both still render and show a "reconnecting" / "offline" state rather than breaking. After `npm run build` the backend also serves this app itself on port 3000.
 
+## The phone layout (`src/mobile`)
+
+Up to 640px wide, `AppShell` renders `MobileShell` instead of the desktop views. The state (place, open event, globe focus), the data hooks and the dialogs are the same; only the layout differs. `useGlobalModel` and `useLocalModel` hold what both layouts need, so numbers cannot differ between them. Styles are in `src/styles/mobile.css` (`mb-` classes; `ml-` for the front page).
+
+- **World:** a full-screen globe in space, and a sheet with three heights (`SnapSheet`). Swiping the event cards turns the globe to each event; "World tour" does it by itself until touched.
+- **My area:** the background (`Sky`) is drawn from the sun's real position at that place (`lib/sky.js`) and the current weather code. `PulseOrb` shows the same score as desktop. Swipe left or right for the next saved place. The moving heartbeat line is decoration, not data.
+- **Front page (up to 760px):** `MobileLanding`, a separate lazy chunk. `DotGlobe` is a plain canvas, no three.js. Its captions and the "One glance" pulse are live readings; without a server they are left out, not made up.
+- **Cost:** the 2 MB globe chunk loads only when World is opened. Canvases run at 20 to 40 frames a second, stop when out of view, and stay still with `prefers-reduced-motion`.
+- **Installable:** `public/manifest.webmanifest` and the icons let a phone add CitySync to its home screen. There is no service worker: it shows live data, so it needs a connection.
+- Vibration on taps works on Android only; iOS browsers have no such API.
+
 ## The globe (`GlobeView`)
 
 `src/app/GlobeView.jsx` (plus `GlobeView.css`) is the 3D globe on `/app`, built on `react-globe.gl` and `three`. It is one self-contained component:
@@ -36,6 +47,7 @@ Both views read live events from the backend (`../server.js`, port 3000), so sta
 | --------------- | ------------ |
 | `onSelectEvent` | Called with the clicked event, exactly the backend shape `{ id, type, title, lat, lng, timestamp, severity, source, isSimulated, raw }`. The globe also flies to the point. `AppShell` passes this straight to the shared `EventPanel`. |
 | `theme`         | `"light"` or `"dark"`. Optional; defaults to the shared app theme. |
+| `homeAltitude`, `focusAltitude`, `defaultMode` | Starting height, height after flying to an event, and the map style used until someone picks one. The phone layout sets all three. |
 | `active`        | Default `true`. `AppShell` sets this to `false` while the Local view is showing, which pauses the render loop without unmounting. |
 
 It fills its parent, so give the parent a size. `GlobalView.jsx` puts it in the globe panel; nothing else on that screen was changed.
@@ -95,7 +107,7 @@ The backend address lives in `src/lib/api.js` (`VITE_API_BASE`, see `.env.exampl
 
 ## Notes on the port
 
-- The landing page came from a Next.js project and keeps its markup and `globals.css`, apart from the shared theme, up-to-date figures and a small mobile fix. The floating readings in its hero are illustrations, not live data.
+- The landing page came from a Next.js project and keeps its markup and `globals.css`, apart from the shared theme, up-to-date figures and a separate front page for phones. The floating readings in its hero are illustrations, not live data.
 - Next.js specifics were replaced: `<Analytics />` from `@vercel/analytics/react` (production builds only), page metadata moved into `index.html`, and `vercel.json` adds the SPA rewrite so `/app/local` works on a direct visit.
 - Outside Vercel, `npm run preview` logs a 404 for `/_vercel/insights/script.js`. That is the analytics script and is harmless; it does not run in `npm run dev`.
 - `src/components/ui/button.jsx` and `components.json` come from the original project (unused by the landing page, kept so `npx shadcn add ...` still works).
