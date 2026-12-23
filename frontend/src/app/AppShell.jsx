@@ -12,6 +12,9 @@ import { useSelectedLocation } from './useSelectedLocation.js'
 import { useTheme } from './useTheme.js'
 import { toLocation } from '../config/locations.config.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
+import { useIsMobile } from './useIsMobile.js'
+import MobileShell from '../mobile/MobileShell.jsx'
+import { useMyLocation } from './useMyLocation.js'
 
 const TRANSITION_MS = 0.34 // ~340ms, within the requested 300-400ms range
 const EASE = [0.4, 0, 0.2, 1] // calm, no overshoot
@@ -49,6 +52,7 @@ export default function AppShell() {
   const view = pathname.replace(/\/+$/, '').endsWith('/local') ? 'local' : 'global'
   const reduced = useReducedMotion()
   const { toggle: toggleTheme } = useTheme()
+  const mobile = useIsMobile()
 
   const { location, radiusKm, setLocation, setRadiusKm } = useSelectedLocation()
   const [selectedEvent, setSelectedEvent] = useState(null)
@@ -69,11 +73,14 @@ export default function AppShell() {
     setLocation(locationOfEvent(event))
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [setLocation])
+  const myLocation = useMyLocation(setLocation)
+  /** Turn the globe to an event without opening it. */
+  const flyTo = useCallback((event) => setFocus({ event, at: Date.now() }), [])
   /** Open an event's details and fly the globe to it. */
   const focusEvent = useCallback((event) => {
-    setFocus({ event, at: Date.now() })
+    flyTo(event)
     setSelectedEvent(event)
-  }, [])
+  }, [flyTo])
   const openEventOnGlobe = useCallback((event) => {
     showGlobal()
     focusEvent(event)
@@ -94,6 +101,26 @@ export default function AppShell() {
   const transition = reduced ? { duration: 0 } : { duration: TRANSITION_MS, ease: EASE }
   const activeVariant = { opacity: 1, scale: 1 }
   const hiddenVariant = { opacity: 0, scale: reduced ? 1 : 0.98 }
+
+  const overlays = (
+    <>
+      <EventPanel event={selectedEvent} onClose={closeEvent} onOpenLocal={view === 'global' ? openLocal : undefined} />
+      <DataSourcesPanel open={showSources} onClose={closeSources} />
+      <CommandPalette open={searching} onOpen={openSearch} onClose={closeSearch} events={globalFeed.events} onPlace={setLocation} onEvent={openEventOnGlobe} onGlobal={showGlobal} onSources={openSources} onToggleTheme={toggleTheme} onLocate={mobile ? myLocation.locate : undefined} />
+    </>
+  )
+
+  if (mobile) {
+    return (
+      <MobileShell
+        view={view} feed={globalFeed} focus={focus} location={location} radiusKm={radiusKm} myLocation={myLocation}
+        onLocationChange={setLocation} onRadiusChange={setRadiusKm} onFlyTo={flyTo} onFocusEvent={focusEvent}
+        onSelectEvent={setSelectedEvent} onOpenSearch={openSearch} onOpenSources={openSources}
+      >
+        {overlays}
+      </MobileShell>
+    )
+  }
 
   return (
     <div className="cp-app">
@@ -130,9 +157,7 @@ export default function AppShell() {
         </div>
       </main>
 
-      <EventPanel event={selectedEvent} onClose={closeEvent} onOpenLocal={view === 'global' ? openLocal : undefined} />
-      <DataSourcesPanel open={showSources} onClose={closeSources} />
-      <CommandPalette open={searching} onOpen={openSearch} onClose={closeSearch} events={globalFeed.events} onPlace={setLocation} onEvent={openEventOnGlobe} onGlobal={showGlobal} onSources={openSources} onToggleTheme={toggleTheme} />
+      {overlays}
 
       {/* A sibling of .cp-view-stack, not inside it: GlobalView's layer is
           transform-animated by framer-motion, and a transformed ancestor would

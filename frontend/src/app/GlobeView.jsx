@@ -28,6 +28,9 @@ import './GlobeView.css'
  *                         this component mounted-but-hidden while the Local view is shown,
  *                         since re-initialising the globe is expensive) — data still polls.
  *
+ *   homeAltitude, focusAltitude   camera height (globe radii) at the start / when flying to `focus`
+ *   defaultMode           'normal' | 'satellite' until the visitor picks one
+ *
  * It fills its parent (position: relative; width/height: 100%), so give the parent a size.
  */
 
@@ -443,12 +446,12 @@ const toEvent = ({ id, type, title, lat, lng, timestamp, severity, source, isSim
 
 // ---- small hooks ----------------------------------------------------------
 
-function readStoredMode() {
+function readStoredMode(fallback) {
   try {
     const stored = localStorage.getItem(MODE_KEY)
-    return stored in MODES ? stored : 'normal'
+    return stored in MODES ? stored : fallback
   } catch {
-    return 'normal'
+    return fallback
   }
 }
 
@@ -482,7 +485,7 @@ const Unavailable = () => (
 
 // ---- component -------------------------------------------------------------
 
-export default function GlobeView({ onSelectEvent, theme, active = true, events: incoming = NO_EVENTS, totalCount, loading = false, error = null, lastUpdated = null, focus = null }) {
+export default function GlobeView({ onSelectEvent, theme, active = true, events: incoming = NO_EVENTS, totalCount, loading = false, error = null, lastUpdated = null, focus = null, homeAltitude = HOME_ALTITUDE, focusAltitude = 0.6, defaultMode = 'normal' }) {
   const { dark } = useTheme()
   const resolvedTheme = theme || (dark ? 'dark' : 'light')
   const reduced = useReducedMotion()
@@ -492,7 +495,7 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
   const size = useElementSize(rootRef)
   const sizeRef = useRef(size)
   useEffect(() => { sizeRef.current = size }, [size])
-  const [mode, setMode] = useState(readStoredMode)
+  const [mode, setMode] = useState(() => readStoredMode(defaultMode))
   const [webgl] = useState(hasWebGL)
   const [selectedId, setSelectedId] = useState(null)
   const [cellDeg, setCellDeg] = useState(clusterCellDeg(HOME_ALTITUDE))
@@ -650,13 +653,13 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     // portrait panels are narrower than tall: pull the camera back so the globe is not cropped
     const { width, height } = sizeRef.current
     const aspect = width && height ? width / height : 1
-    const altitude = aspect >= 1 ? HOME_ALTITUDE : HOME_ALTITUDE / aspect ** 0.85
+    const altitude = aspect >= 1 ? homeAltitude : homeAltitude / aspect ** 0.85
     globe.pointOfView({ ...HOME_VIEW, altitude }, 0)
     setCellDeg(clusterCellDeg(altitude))
     zoomRef.current = ringZoomScale(altitude)
     threeRef.current = { renderer }
     if (!active) globe.pauseAnimation?.() // AppShell may mount this while the Local view is showing
-  }, [active])
+  }, [active, homeAltitude])
 
   // Live camera position, written straight to the DOM: onZoom fires every frame.
   const coordsRef = useRef(null)
@@ -708,9 +711,9 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
   // An event picked elsewhere (the ticker): fly low enough that it is not inside a cluster.
   useEffect(() => {
     if (!focus?.event) return
-    flyTo(focus.event.lat, focus.event.lng, 0.6)
+    flyTo(focus.event.lat, focus.event.lng, focusAltitude)
     setSelectedId(focus.event.id)
-  }, [focus, flyTo])
+  }, [focus, flyTo, focusAltitude])
 
   const handleGlobeClick = useCallback(() => {
     const controls = globeRef.current?.controls()

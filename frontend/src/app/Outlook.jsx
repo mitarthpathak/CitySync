@@ -1,29 +1,16 @@
 import { useMemo, useRef, useState } from 'react'
 import { Table2, TrendingUp } from 'lucide-react'
+import { nowIndexOf, placeTime, ticksFor } from '../lib/hours.js'
 import { useElementSize } from '../lib/useElementSize.js'
 
 const HEIGHT = 104
 const M = { top: 10, right: 10, bottom: 20, left: 34 }
-const PANELS = [
+export const PANELS = [
   { key: 'tempC', title: 'Temperature', unit: '°C', series: 'temp', kind: 'line' },
   { key: 'precipProbPct', title: 'Rain chance', unit: '%', series: 'rain', kind: 'bar', domain: [0, 100] },
   { key: 'aqi', title: 'Air quality', unit: ' US AQI', series: 'aqi', kind: 'line', zero: true },
 ]
 const PLOT = HEIGHT - M.top - M.bottom
-
-/** Two or three round axis values covering [min, max]. */
-function ticksFor(min, max) {
-  const raw = (max - min) / 2 || 1
-  const mag = 10 ** Math.floor(Math.log10(raw))
-  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw * 0.8) ?? raw
-  const ticks = []
-  for (let t = Math.floor(min / step) * step; t < max + step; t += step) ticks.push(Number(t.toFixed(6)))
-  return ticks
-}
-
-/** Clock at the place itself, not in the reader's own time zone. */
-const placeTime = (iso, offsetSec, options) =>
-  new Date(Date.parse(iso) + offsetSec * 1000).toLocaleString(undefined, { timeZone: 'UTC', ...options })
 
 function Panel({ panel, hours, nowIndex, active, width, offsetSec }) {
   const values = hours.map((h) => h[panel.key])
@@ -96,6 +83,25 @@ function Panel({ panel, hours, nowIndex, active, width, offsetSec }) {
   )
 }
 
+/** Every hourly value as a table: the charts' accessible twin. */
+export function HourTable({ hours, nowIndex, offsetSec }) {
+  return (
+    <div className="cp-outlook-table" tabIndex={0} role="region" aria-label="Hourly values">
+      <table>
+        <thead><tr><th scope="col">Local time</th>{PANELS.map((p) => <th key={p.key} scope="col">{p.title} ({p.unit.trim()})</th>)}</tr></thead>
+        <tbody>
+          {hours.map((h, i) => (
+            <tr key={h.at} className={i === nowIndex ? 'is-now' : undefined}>
+              <th scope="row">{placeTime(h.at, offsetSec, { weekday: 'short', hour: 'numeric' })}{i === nowIndex ? ' (now)' : ''}</th>
+              {PANELS.map((p) => <td key={p.key}>{Number.isFinite(h[p.key]) ? Math.round(h[p.key]) : '–'}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 /** Past and next 24 hours at this point: three aligned charts sharing one crosshair, or a table. */
 export default function Outlook({ conditions, pending }) {
   const gridRef = useRef(null)
@@ -105,11 +111,7 @@ export default function Outlook({ conditions, pending }) {
   const hours = conditions?.hours ?? []
   const offsetSec = conditions?.utcOffsetSeconds ?? 0
 
-  const nowIndex = useMemo(() => {
-    const now = Date.now()
-    const past = hours.filter((h) => Date.parse(h.at) <= now).length
-    return Math.min(Math.max(past - 1, 0), Math.max(hours.length - 1, 0))
-  }, [hours])
+  const nowIndex = useMemo(() => nowIndexOf(hours), [hours])
   const active = Math.min(hover ?? nowIndex, Math.max(hours.length - 1, 0))
 
   const columns = width > 760 ? 3 : 1
@@ -149,19 +151,7 @@ export default function Outlook({ conditions, pending }) {
       {hours.length === 0 && <p className="cp-panel-empty">{pending || !conditions ? 'Fetching the forecast for this point…' : 'The forecast service is not answering right now. It will be retried automatically.'}</p>}
 
       {hours.length > 0 && asTable && (
-        <div className="cp-outlook-table" tabIndex={0} role="region" aria-label="Hourly values">
-          <table>
-            <thead><tr><th scope="col">Local time</th>{PANELS.map((p) => <th key={p.key} scope="col">{p.title} ({p.unit.trim()})</th>)}</tr></thead>
-            <tbody>
-              {hours.map((h, i) => (
-                <tr key={h.at} className={i === nowIndex ? 'is-now' : undefined}>
-                  <th scope="row">{placeTime(h.at, offsetSec, { weekday: 'short', hour: 'numeric' })}{i === nowIndex ? ' (now)' : ''}</th>
-                  {PANELS.map((p) => <td key={p.key}>{Number.isFinite(h[p.key]) ? Math.round(h[p.key]) : '–'}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <HourTable hours={hours} nowIndex={nowIndex} offsetSec={offsetSec} />
       )}
 
       <div

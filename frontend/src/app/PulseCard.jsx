@@ -2,15 +2,15 @@ import { Activity, CircleCheck, CircleHelp, TriangleAlert } from 'lucide-react'
 import { TAGS } from '../lib/layers.js'
 import { formatAgo } from '../lib/time.js'
 
-const LEVELS = {
+export const LEVELS = {
   Calm: { Icon: CircleCheck, tone: 'green', says: 'is calm.' },
   Active: { Icon: Activity, tone: 'amber', says: 'is active.' },
   Alert: { Icon: TriangleAlert, tone: 'crimson', says: 'is on alert.' },
 }
-const UNKNOWN = { Icon: CircleHelp, tone: 'muted' }
+export const UNKNOWN = { Icon: CircleHelp, tone: 'muted' }
 
 /** One bar per factor behind the score; a factor with an event behind it opens that event. */
-function Breakdown({ pulse, onOpenEvent }) {
+export function Breakdown({ pulse, onOpenEvent }) {
   return (
     <details className="cp-why">
       <summary>Why {pulse.score} / 100?</summary>

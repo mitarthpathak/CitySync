@@ -8,7 +8,7 @@ const aqiTone = (aqi) => (aqi > 150 ? 'crimson' : aqi > 100 ? 'amber' : 'blue')
 const real = (list) => list.find((e) => !e.isSimulated) ?? list[0]
 
 /** Congestion from whichever traffic source produced `e` (they don't share a raw shape). */
-function trafficTile(events) {
+export function trafficTile(events) {
   const e = real(events.filter((x) => x.type === 'traffic').sort((a, b) => b.severity - a.severity))
   if (!e) return { value: '–', sub: 'No traffic source for this area', tone: 'muted' }
   const { congestionPct, current_speed_kmh: speed, free_flow_speed_kmh: free } = e.raw
@@ -16,7 +16,7 @@ function trafficTile(events) {
   return { value: pct === null ? nameOf(e.severity) : `${Math.round(pct)}%`, sub: e.raw.road ?? e.title, tone: toneOf(e.severity), event: e }
 }
 
-function incidentTile(events) {
+export function incidentTile(events) {
   const open = events.filter((e) => (e.type === 'civic' || e.type === 'alert' || e.type === 'earthquake') && e.severity >= 2).sort((a, b) => b.severity - a.severity)
   const confirmed = open.filter((e) => !e.isSimulated)
   const shown = confirmed.length ? confirmed : open

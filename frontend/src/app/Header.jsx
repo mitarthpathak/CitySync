@@ -21,7 +21,7 @@ function HealthStatus() {
 // right, the disc drawn on top so it cuts into the ring's inner-left edge. The disc uses
 // currentColor (follows the app theme, like the rest of the header); the ring stays the
 // fixed brand green in both themes.
-function Logo() {
+export function Logo() {
   return (
     <svg className="cp-logo-mark" viewBox="0 0 44 30" aria-hidden="true">
       <mask id="cp-logo-ring-hole">

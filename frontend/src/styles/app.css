@@ -568,6 +568,7 @@ button.cp-tile { cursor: pointer; }
 .cp-cmd { position: relative; width: min(620px, 100%); overflow: hidden; border: 1px solid var(--cp-line); border-radius: 10px; background: var(--cp-card); box-shadow: 0 20px 60px var(--cp-panel-shadow); }
 .cp-cmd-input { display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--cp-line); }
 .cp-cmd-input svg { flex: none; width: 16px; height: 16px; color: var(--cp-muted); }
+.cp-cmd-cancel { display: none; }
 .cp-cmd-input input { flex: 1; min-width: 0; height: 52px; border: 0; outline: 0; background: none; font-size: 16px; color: var(--cp-fg); }
 .cp-cmd ul { max-height: min(420px, 55vh); margin: 0; padding: 8px; overflow-y: auto; list-style: none; }
 .cp-cmd li .cp-label { padding: 10px 8px 6px; }
@@ -637,25 +638,11 @@ button.cp-tile { cursor: pointer; }
   .cp-pulse-copy { flex-basis: 100%; }
   .cp-pulse .cp-badge { margin-left: 8px; }
 }
+/* Phones have their own layout (src/mobile, styles/mobile.css); these are the parts it shares. */
 @media (max-width: 640px) {
-  .cp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cp-map { aspect-ratio: 4 / 5; }
-  .cp-mapcard, .cp-outlook { padding: 18px 16px; }
   .cp-why li { grid-template-columns: 1fr 70px 28px; }
   .cp-alerts button { flex-wrap: wrap; }
   .cp-alerts strong { flex-basis: calc(100% - 40px); }
-  .cp-searchbtn { width: 32px; padding: 0; justify-content: center; }
-  .cp-searchbtn span, .cp-searchbtn kbd { display: none; }
-  .cp-hero--local { flex-wrap: wrap; gap: 14px; }
-  .cp-island a { padding: 0 11px; }
-  .cp-island a span { display: none; }
-  .cp-island { top: 10px; }
-    .cp-header { padding: 0 12px; }
-  .cp-header-right { gap: 4px; } /* the data-sources button added a 3rd icon; keep them from overflowing */
-  .cp-locpicker-row { gap: 8px; }
-  .cp-locselect { flex: 1; min-width: 130px; }
-  .cp-locradius .cp-locselect { min-width: 0; }
-  .cp-logo span { display: none; }
 
   /* EventPanel becomes a bottom sheet: full width, rounded top, capped height. */
   .cp-panel {

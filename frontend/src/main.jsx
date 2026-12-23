@@ -5,9 +5,11 @@ import { Analytics } from '@vercel/analytics/react'
 import 'leaflet/dist/leaflet.css'
 import './styles/globals.css'
 import './styles/app.css'
+import './styles/mobile.css'
 import { ThemeProvider } from './app/ThemeProvider.jsx'
 import ErrorBoundary from './app/ErrorBoundary.jsx'
 import App from './App.jsx'
+import './lib/install.js'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
