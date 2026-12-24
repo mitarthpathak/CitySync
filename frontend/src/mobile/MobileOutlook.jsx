@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Table2, TrendingUp } from 'lucide-react'
 import { HourTable, PANELS } from '../app/Outlook.jsx'
-import { nowIndexOf, placeTime, ticksFor } from '../lib/hours.js'
+import { emptyReason, isDrawable, nowIndexOf, placeTime, readingText, ticksFor, weatherCredit } from '../lib/hours.js'
 import { tick } from '../lib/haptics.js'
 import { useElementSize } from '../lib/useElementSize.js'
 
@@ -23,7 +23,7 @@ export default function MobileOutlook({ conditions, pending }) {
   const panel = PANELS.find((p) => p.key === key)
   const values = hours.map((h) => h[key])
   const finite = values.filter(Number.isFinite)
-  const usable = finite.length > 1
+  const usable = isDrawable(hours, key)
 
   const [lo, hi] = panel.domain ?? [panel.zero ? 0 : Math.min(...finite), Math.max(...finite)]
   const ticks = !usable ? [0, 1] : panel.domain ? [0, 50, 100] : ticksFor(lo, hi)
@@ -66,10 +66,10 @@ export default function MobileOutlook({ conditions, pending }) {
           {PANELS.map((p) => <button key={p.key} type="button" aria-pressed={p.key === key} onClick={() => { tick(); setKey(p.key) }}>{p.title.replace(' chance', '').replace(' quality', '')}</button>)}
         </div>
         <p className="mb-outlook-reading" aria-live="polite">
-          <strong>{Number.isFinite(reading) ? `${Math.round(reading)}${panel.unit}` : 'No data'}</strong>
+          <strong>{readingText(panel, hours[at]) ?? 'No data'}</strong>
           <span>{when}{at > nowIndex ? ' · forecast' : at < nowIndex ? ' · earlier' : ''}</span>
         </p>
-        <div ref={boxRef} className={`mb-chart cp-series--${panel.series}`} tabIndex={0} role="group" aria-label={`${panel.title}, hourly. Use the left and right arrow keys to read each hour.`} onPointerDown={onPointer} onPointerMove={onPointer} onKeyDown={onKeyDown} onBlur={() => setTouched(null)}>
+        <div ref={boxRef} className={`mb-chart cp-series--${panel.series}`} data-empty={!usable || undefined} tabIndex={0} role="group" aria-label={`${panel.title}, hourly. Use the left and right arrow keys to read each hour.`} onPointerDown={onPointer} onPointerMove={onPointer} onKeyDown={onKeyDown} onBlur={() => setTouched(null)}>
           {width > 0 && usable && (
             <svg key={key} width={width} height={H} aria-hidden="true">
               <defs><linearGradient id="mb-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--series)" stopOpacity=".34" /><stop offset="1" stopColor="var(--series)" stopOpacity="0" /></linearGradient></defs>
@@ -88,9 +88,9 @@ export default function MobileOutlook({ conditions, pending }) {
               {Number.isFinite(reading) && <><circle cx={x(at)} cy={y(reading)} r="12" className="mb-chart-halo" /><circle cx={x(at)} cy={y(reading)} r="5.5" className="cp-line-dot" /></>}
             </svg>
           )}
-          {width > 0 && !usable && <p className="mb-hint">Not available right now.</p>}
+          {width > 0 && !usable && <p className="mb-hint">{emptyReason(key, hours, nowIndex, offsetSec)}</p>}
         </div>
-        <p className="mb-hint">Solid: up to now. Dotted: forecast. Open-Meteo model, times local to the place.</p>
+        <p className="mb-hint">Solid: up to now. Dotted: forecast. {weatherCredit(conditions?.weather?.sources)}. Times local to the place.</p>
       </div>
     </section>
   )

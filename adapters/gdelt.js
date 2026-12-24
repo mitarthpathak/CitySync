@@ -68,7 +68,7 @@ async function fetchQuery({ label, query, country = null }) {
     try {
       return await gdeltGet(buildUrl(query));
     } catch (err) {
-      throw /HTTP 429/.test(err.message) ? new RateLimited() : err;
+      throw err.status === 429 ? new RateLimited() : err;
     }
   };
   let body;
@@ -104,8 +104,9 @@ function severityFromCoverage(count, newestAgeHours) {
 let lastStats = null;
 
 // Per-query memory: a query's last good article list is reused for QUERY_REUSE_MS, so a
-// cycle cut short by rate limiting does not blank out topics fetched in the previous cycle.
-const QUERY_REUSE_MS = 60 * 60 * 1000;
+// cycle cut short by rate limiting does not blank out topics fetched in an earlier cycle. The
+// queries cover the last 24 h and every article keeps its own date, so hours-old lists stay true.
+const QUERY_REUSE_MS = 6 * 60 * 60 * 1000;
 const queryCache = new Map(); // label -> { articles, at }
 let nextQueryIndex = 0; // round-robin start, so a cut-short cycle resumes where it stopped
 

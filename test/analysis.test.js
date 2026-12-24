@@ -124,3 +124,20 @@ test('mergeHours: one ordered row per hour, either service may be missing', () =
   const rows = mergeHours([{ at: t(2), tempC: 5, precipProbPct: 1, precipMm: 0 }], [{ at: t(1), aqi: 9 }, { at: t(2), aqi: 10 }]);
   assert.deepEqual(rows.map((r) => [r.at, r.tempC, r.aqi]), [[t(1), null, 9], [t(2), 5, 10]]);
 });
+
+test('mergeHours: weather in UTC hours and air quality on the half hour still give one row per hour', () => {
+  const t = (k) => new Date(k * HOUR).toISOString();
+  const rows = mergeHours([1, 2].map((k) => ({ at: t(k), tempC: k })), [0.5, 1.5, 2.5].map((k) => ({ at: t(k), aqi: k * 100 })));
+  assert.deepEqual(rows.map((r) => [r.at, r.tempC, r.aqi]), [[t(1), 1, 100], [t(2), 2, 200]]);
+});
+
+test('rain without numbers: the forecast says "rain", and nobody invents a percentage or calls it 0%', () => {
+  const now = Date.now();
+  const forecast = (code) => conditions({ weather: { precipMm: null }, hours: hoursAround(now, (k) => ({ precipProbPct: null, precipMm: null, weatherCode: k >= 2 && k <= 3 ? code : 3, label: 'x' })) });
+  const wet = rainWindow(forecast(63).weather.data.hours.slice(24), 0, now);
+  assert.deepEqual([wet.kind, wet.maxProbPct, wet.maxMmPerHour], ['rain', null, null]);
+  assert.equal(rainWindow(forecast(3).weather.data.hours.slice(24), 0, now), null);
+  const lineOf = (code) => composeBrief({ events: [], conditions: forecast(code), alerts: noAlerts, center: JAIPUR }).line;
+  assert.match(lineOf(63), /[Rr]ain likely/);
+  for (const line of [lineOf(63), lineOf(3)]) assert.doesNotMatch(line, /%|null|NaN|undefined/);
+});

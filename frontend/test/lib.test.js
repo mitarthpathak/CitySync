@@ -1,11 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { LAYERS, LOCAL_LAYERS, layerOf, safeUrl, tagOf } from '../src/lib/layers.js'
+import { LAYERS, LOCAL_LAYERS, layerOf, layerStatuses, safeUrl, tagOf } from '../src/lib/layers.js'
 import { isValidEvent } from '../src/lib/severity.js'
 import { rawRows } from '../src/lib/rawFields.js'
 import { scoreWards } from '../src/lib/scoreWards.js'
 import { formatAgo } from '../src/lib/time.js'
+import { emptyReason, isDrawable, readingText, weatherCredit } from '../src/lib/hours.js'
+import { incidentTile, rainTile, trafficTile } from '../src/app/areaTiles.js'
 import { DEFAULT_RADIUS_KM, LOCATIONS, fromSearch, toLocation, toSearch } from '../src/config/locations.config.js'
 
 const backend = createRequire(import.meta.url)('../../lib/event.js')
@@ -55,4 +57,53 @@ test('ward scores: real signals only, weighted by people', () => {
 test('relative times go both ways', () => {
   const at = (min) => formatAgo(new Date(Date.now() + min * 60000).toISOString())
   assert.deepEqual([at(-5), at(0), at(180), at(-3 * 1440)], ['5m ago', 'just now', 'in 3h', '3d ago'])
+})
+
+test('traffic tile: a measurement first, else the estimate for the nearest road, marked with "~"', () => {
+  const road = (name, lat, raw, over) => ({ ...event, id: name, type: 'traffic', layer: 'traffic', lat, lng: 75.8, title: name, raw: { road: name, ...raw }, ...over })
+  const estimates = [road('far', 26.8, { congestionPct: 45 }), road('near', 26.98, { congestionPct: 10 })]
+  const place = { lat: 26.99, lng: 75.8 }
+  assert.deepEqual([trafficTile(estimates, place)].map((t) => [t.value, t.sub]), [['~10%', 'near']])
+  const measured = [road('calm', 26.98, { current_speed_kmh: 45, free_flow_speed_kmh: 50 }, { tag: 'REAL_LIVE', severity: 1 }), road('jam', 26.8, { current_speed_kmh: 10, free_flow_speed_kmh: 50 }, { tag: 'REAL_LIVE', severity: 4 })]
+  assert.equal(trafficTile([...estimates, ...measured], place).value, '80%')
+  assert.equal(trafficTile([], place).value, '–')
+})
+
+const HOURS = (count, over) => Array.from({ length: count }, (_, i) => ({ at: new Date(Date.UTC(2026, 0, 1, i)).toISOString(), precipProbPct: null, weatherCode: null, ...over?.(i) }))
+
+test('rain tile: percentages when every hour has one, else what falls, else nothing', () => {
+  assert.equal(rainTile(HOURS(24, (i) => ({ precipProbPct: i * 5 }))).value, '55%')
+  assert.equal(rainTile(HOURS(24, () => ({ precipProbPct: 0 }))).value, '0%')
+  assert.deepEqual(rainTile(HOURS(24, (i) => ({ weatherCode: i < 3 ? 45 : 61 }))), { value: 'Rain', wetFrom: '2026-01-01T03:00:00.000Z' }, 'fog is not rain')
+  assert.equal(rainTile(HOURS(24, () => ({ weatherCode: 73 }))).value, 'Snow')
+  assert.deepEqual(rainTile(HOURS(24, () => ({ weatherCode: 3 }))), { value: 'Dry', wetFrom: null })
+  assert.equal(rainTile(HOURS(24, (i) => ({ weatherCode: 3, precipProbPct: i < 2 ? 4 : null }))).value, 'Dry', 'two percentages say nothing about the other hours')
+  assert.equal(rainTile(HOURS(24)).value, null)
+  assert.equal(rainTile(HOURS(1, () => ({ weatherCode: 3 }))).value, null, 'one hour is no forecast')
+})
+
+test('incident tile: confirmed ones hide the simulated ones', () => {
+  const incident = (over) => ({ ...event, type: 'civic', layer: 'alerts', ...over })
+  assert.equal(incidentTile([incident({ isSimulated: true, title: 'demo', severity: 5 }), incident({ title: 'real' })]).sub, 'real')
+  assert.equal(incidentTile([]).value, '0')
+})
+
+test('charts name their real source', () => {
+  assert.equal(weatherCredit({ past: 'Open-Meteo', ahead: 'Open-Meteo' }), 'Open-Meteo model')
+  assert.equal(weatherCredit(null), 'Open-Meteo model')
+  assert.match(weatherCredit({ past: 'Jaipur Airport', ahead: 'DWD forecast' }), /Jaipur Airport, until now; then DWD forecast/)
+  assert.match(weatherCredit({ past: 'Jaipur Airport', ahead: null }), /^Weather: Jaipur Airport\./)
+})
+
+test('charts without numbers: words for what is known, no claim about what is not', () => {
+  const rain = { key: 'precipProbPct', unit: '%' }
+  assert.deepEqual([{ precipProbPct: 40.4 }, { weatherCode: 3 }, { weatherCode: 80 }, { weatherCode: null }].map((h) => readingText(rain, h)), ['40%', 'Dry', 'Rain', null])
+  assert.equal(readingText({ key: 'tempC', unit: '°C' }, { tempC: null, weatherCode: 3 }), null)
+  const reason = (count, code) => emptyReason('precipProbPct', HOURS(count, (i) => ({ weatherCode: code(i) })), 24, 5.5 * 3600)
+  assert.match(reason(49, () => 3), /^No rain in the next 24 hours\./)
+  assert.match(reason(49, (i) => (i >= 30 ? 61 : 3)), /^Rain from \S+ \S+.*without percentages/)
+  assert.match(reason(49, () => 71), /^Snow now\./)
+  assert.doesNotMatch(reason(25, () => 3), /No rain/, 'nothing is known after the running hour')
+  assert.equal(isDrawable(HOURS(49, (i) => ({ precipProbPct: i % 20 ? null : 3 })), 'precipProbPct'), false)
+  assert.equal(isDrawable(HOURS(49, () => ({ precipProbPct: 0 })), 'precipProbPct'), true)
 })

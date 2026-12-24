@@ -3,7 +3,8 @@
 const { fetchJson } = require('../lib/http');
 const { makeEvent } = require('../lib/event');
 const { openMeteoTimeToIso, openMeteoHoursToMs } = require('../lib/time');
-const { describeWeatherCode, severityFromTemperature } = require('./weather');
+const { describeWeatherCode, severityFromTemperature } = require('../lib/weatherCodes');
+const { fetchStations } = require('./metar');
 const { bandFromAqi } = require('./airQuality');
 const CITIES = require('../config/world-cities');
 const config = require('../lib/config');
@@ -42,9 +43,40 @@ function asList(data) {
 // compare against climatology without spending another forecast request.
 let latestDailyMax = { at: 0, byCity: new Map() };
 
+/**
+ * The grid from airport weather reports, when Open-Meteo doesn't answer: one request, measured
+ * values, no forecast. A city whose airport has not reported lately is left out.
+ */
+async function fetchAirportWeather() {
+  const reports = await fetchStations(CITIES.map((c) => c.icao));
+  return CITIES.filter((c) => reports.has(c.icao)).map((city) => {
+    const r = reports.get(city.icao);
+    const heatNote = r.tempC >= 40 ? ' (extreme heat)' : r.tempC >= 35 ? ' (heat)' : '';
+    return makeEvent({
+      id: `weather-${slug(city.name)}-${r.at}`,
+      type: 'weather',
+      title: `${city.name}: ${r.label ?? 'Weather'}, ${r.tempC}°C${heatNote}`,
+      lat: city.lat,
+      lng: city.lng,
+      timestamp: r.at,
+      severity: Math.max(describeWeatherCode(r.weatherCode).severity, severityFromTemperature(r.tempC)),
+      source: r.name,
+      sourceUrl: `https://aviationweather.gov/data/metar/?id=${city.icao}`,
+      raw: { city: city.name, country: city.country, weather_code: r.weatherCode, temperature_c: r.tempC, today_max_c: null, wind_speed_kmh: r.windKmh, measured_at: `${r.name} (METAR ${city.icao})` },
+    });
+  });
+}
+
 /** One Open-Meteo request -> one weather event per city. */
 async function fetchCityWeather() {
-  const list = asList(await fetchJson(WEATHER_URL, { timeoutMs: 12000 }));
+  let list;
+  try {
+    list = asList(await fetchJson(WEATHER_URL, { timeoutMs: 12000 }));
+  } catch (err) {
+    const events = await fetchAirportWeather().catch(() => []);
+    if (events.length) return events;
+    throw err;
+  }
   const events = [];
   const dailyMax = new Map();
 

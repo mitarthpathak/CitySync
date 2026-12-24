@@ -2,11 +2,12 @@
 
 // Current conditions + the last and next 24 hours for ANY point: weather and air quality from
 // Open-Meteo (keyless). Two independent caches, because they are two services with separate
-// quotas: when one is down the other keeps working.
+// quotas: when one is down the other keeps working. Weather also has a backup (weatherBackup.js).
 
 const { fetchJson } = require('../lib/http');
 const { createPointCache } = require('../lib/pointCache');
-const { describeWeatherCode } = require('./weather');
+const { labelOf } = require('../lib/weatherCodes');
+const { fetchBackupWeather } = require('./weatherBackup');
 const { bandFromAqi } = require('./airQuality');
 
 const HOURS_BACK = 24;
@@ -14,7 +15,6 @@ const HOURS_AHEAD = 25;
 const HOUR_MS = 3600 * 1000;
 
 const num = (v) => (Number.isFinite(v) ? v : null);
-const labelOf = (code) => (Number.isFinite(code) ? describeWeatherCode(code).label : null);
 const windowParams = `&past_hours=${HOURS_BACK}&forecast_hours=${HOURS_AHEAD}&timezone=auto&timeformat=unixtime`;
 
 function parseWeather(data) {
@@ -24,6 +24,7 @@ function parseWeather(data) {
   return {
     utcOffsetSeconds: data.utc_offset_seconds ?? 0,
     timezone: data.timezone ?? null,
+    sources: { now: 'Open-Meteo', past: 'Open-Meteo', ahead: 'Open-Meteo' },
     current: Number.isFinite(c.temperature_2m)
       ? {
           at: Number.isFinite(c.time) ? new Date(c.time * 1000).toISOString() : null,
@@ -66,11 +67,17 @@ function parseAir(data) {
 const weatherCache = createPointCache({
   name: 'pointWeather',
   ttlMs: 15 * 60 * 1000,
-  fetchPoint: async (lat, lng) => parseWeather(await fetchJson(
-    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}`
-    + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,precipitation,wind_speed_10m,wind_gusts_10m'
-    + `&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m${windowParams}`,
-  )),
+  fetchPoint: async (lat, lng) => {
+    try {
+      return parseWeather(await fetchJson(
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}`
+        + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,precipitation,wind_speed_10m,wind_gusts_10m'
+        + `&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m${windowParams}`,
+      ));
+    } catch (err) {
+      return fetchBackupWeather(lat, lng).catch(() => { throw err; }); // the first problem is the one to report
+    }
+  },
 });
 
 const airCache = createPointCache({
@@ -93,4 +100,10 @@ function getPointConditions(lat, lng) {
 /** Warm a point; resolves when both fetches settled. Never rejects. */
 const prefetchPoint = (lat, lng) => Promise.all([weatherCache.prefetch(lat, lng), airCache.prefetch(lat, lng)]);
 
-module.exports = { getPointConditions, prefetchPoint, fromNow, parseWeather, parseAir };
+/** Like getPointConditions, but waits for a fetch that is needed or already running. For background jobs. */
+async function awaitPointConditions(lat, lng) {
+  await Promise.all([weatherCache.settle(lat, lng), airCache.settle(lat, lng)]);
+  return getPointConditions(lat, lng);
+}
+
+module.exports = { getPointConditions, awaitPointConditions, prefetchPoint, fromNow, parseWeather, parseAir };

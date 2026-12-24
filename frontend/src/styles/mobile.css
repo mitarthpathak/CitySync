@@ -276,6 +276,7 @@ button.mb-tile:active { transform: scale(.98); }
 .mb-outlook-reading strong { font-size: 32px; line-height: 36px; font-weight: 700; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
 .mb-outlook-reading span { font-size: 13px; font-weight: 600; color: var(--cp-muted); }
 .mb-chart { min-height: 196px; margin: 0 -8px; touch-action: pan-y; }
+.mb-chart[data-empty] { min-height: 0; margin: 4px 0 14px; }
 .mb-chart svg { display: block; }
 .mb-chart text { font-size: 11px; fill: var(--cp-muted); }
 .mb-chart text.is-now { font-weight: 700; fill: var(--cp-fg); }

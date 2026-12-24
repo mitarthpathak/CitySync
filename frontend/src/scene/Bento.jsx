@@ -1,6 +1,7 @@
 import { AirVent, Car, CloudRain, Droplets, Sunrise, Thermometer, Wind, Zap } from 'lucide-react'
-import { incidentTile, trafficTile } from '../app/areaTiles.js'
+import { incidentTile, rainTile, trafficTile } from '../app/areaTiles.js'
 import { placeTime } from '../lib/hours.js'
+import { TAGS, tagOf } from '../lib/layers.js'
 import { sunTimes } from '../lib/sky.js'
 
 const isNum = Number.isFinite
@@ -9,9 +10,10 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 
 function Card({ Icon, title, wide, event, onSelectEvent, children }) {
   const Tag = event ? 'button' : 'article'
+  const badge = event && TAGS[tagOf(event)].badge
   return (
     <Tag className="mb-card mb-tile" data-wide={wide || undefined} {...(event && { type: 'button', onClick: () => onSelectEvent(event) })}>
-      <span className="mb-tile-head"><Icon />{title}{event?.isSimulated && <b className="cp-feed-badge" data-tag="SIMULATED">SIMULATED</b>}</span>
+      <span className="mb-tile-head"><Icon />{title}{badge && <b className="cp-feed-badge" data-tag={tagOf(event)}>{badge}</b>}</span>
       {children}
     </Tag>
   )
@@ -52,9 +54,8 @@ export default function Bento({ location, area, events, onSelectEvent, children 
   const ahead = hours.filter((h) => Date.parse(h.at) > nowMs)
   const temps = ahead.map((h) => h.tempC).filter(isNum)
   const [low, high] = temps.length ? [Math.min(...temps, now?.tempC ?? Infinity), Math.max(...temps, now?.tempC ?? -Infinity)] : [null, null]
-  const rain = ahead.slice(0, 12)
-  const rainMax = rain.some((h) => isNum(h.precipProbPct)) ? Math.max(...rain.map((h) => h.precipProbPct ?? 0)) : null
-  const traffic = trafficTile(events)
+  const rain = rainTile(ahead)
+  const traffic = trafficTile(events, location)
   const incidents = incidentTile(events)
   return (
     <section className="mb-bento" aria-label="Key readings">
@@ -79,10 +80,10 @@ export default function Bento({ location, area, events, onSelectEvent, children 
       </Card>
 
       <Card Icon={CloudRain} title="Rain">
-        <span className="mb-tile-value">{rainMax === null ? '–' : `${Math.round(rainMax)}%`}</span>
-        {rainMax === null ? <span className="mb-tile-note">{missing}</span> : (
+        <span className="mb-tile-value">{rain.value ?? '–'}</span>
+        {!rain.bars ? <span className="mb-tile-note">{rain.value === null ? missing : rain.wetFrom ? `from ${placeTime(rain.wetFrom, utcOffsetSeconds, { hour: 'numeric' })}` : 'No rain in the next 12 h'}</span> : (
           <>
-            <span className="mb-rain" aria-hidden="true">{rain.map((h) => <i key={h.at} style={{ height: `${Math.max(6, h.precipProbPct ?? 0)}%` }} data-high={h.precipProbPct >= 50 || undefined} />)}</span>
+            <span className="mb-rain" aria-hidden="true">{rain.bars.map((h) => <i key={h.at} style={{ height: `${Math.max(6, h.precipProbPct)}%` }} data-high={h.precipProbPct >= 50 || undefined} />)}</span>
             <span className="mb-tile-ends"><span>now</span><span>+12 h</span></span>
           </>
         )}
