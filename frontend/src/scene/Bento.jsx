@@ -64,7 +64,7 @@ export default function Bento({ location, area, events, onSelectEvent, children 
           <>
             <span className="mb-tile-value">{Math.round(aqi.aqi)}<small>US AQI</small><em>{aqi.band}</em></span>
             <span className="mb-aqi" aria-hidden="true"><i style={{ left: `${clamp(aqi.aqi / AQI_MAX, 0, 1) * 100}%` }} /></span>
-            <span className="mb-tile-note">{[isNum(aqi.pm25) && `PM2.5 ${Math.round(aqi.pm25)}`, isNum(aqi.pm10) && `PM10 ${Math.round(aqi.pm10)}`].filter(Boolean).join(' · ')}{isNum(aqi.pm25) && ' µg/m³ · model'}</span>
+            <span className="mb-tile-note">{[isNum(aqi.pm25) && `PM2.5 ${Math.round(aqi.pm25)}`, isNum(aqi.pm10) && `PM10 ${Math.round(aqi.pm10)}`].filter(Boolean).join(' · ')}{isNum(aqi.pm25) && ` µg/m³ · ${air.source ? `${air.source} ` : ''}model`}</span>
           </>
         ) : <span className="mb-tile-note">{missing}</span>}
       </Card>

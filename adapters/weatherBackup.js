@@ -40,7 +40,7 @@ async function fetchBackupWeather(lat, lng, nowMs = Date.now()) {
     fetchNearestStation(lat, lng, nowMs),
     fetchHours(lat, lng, thisHour - 24 * HOUR_MS, thisHour + 24 * HOUR_MS),
   ])).map((r) => (r.status === 'fulfilled' ? r.value : null));
-  if (!station && !forecast) throw new Error('no backup weather source covers this place');
+  if (!station && !forecast) throw new Error('neither airport reports nor the DWD forecast for this place');
 
   const rows = new Map((forecast ?? []).map((h) => [h.at, h]));
   for (const h of hourlyFrom(station?.past ?? [], nowMs)) rows.set(h.at, h); // measured beats forecast

@@ -178,9 +178,9 @@ Every source normalizes into this shape. The list of types and layers lives in `
 | --- | --- | --- | --- | --- |
 | usgs | USGS all-day GeoJSON | earthquakes / REAL_LIVE | 1 min | magnitude: <3 → 2, 3–4 → 3, 4–5 → 4, ≥5 → 5 |
 | weather | Open-Meteo forecast, Amer; backup: nearest airport report, then the DWD forecast | weather / REAL_LIVE | 15 min | max of weather code and heat (≥35 °C 3, ≥40 °C 4) |
-| aq | Open-Meteo Air Quality, Amer | air_quality / REAL_LIVE | 30 min | US AQI ≤50 1, ≤100 2, ≤150 3, ≤200 4, else 5 |
+| aq | Open-Meteo Air Quality, Amer; backup: FMI's SILAM model | air_quality / REAL_LIVE | 30 min | US AQI ≤50 1, ≤100 2, ≤150 3, ≤200 4, else 5 |
 | cityWeather | Open-Meteo forecast, **49-city world grid in ONE request** (`config/world-cities.js`); backup: airport reports, also one request | weather / REAL_LIVE | 30 min | same as `weather` |
-| cityAq | Open-Meteo Air Quality, same grid, ONE request | air_quality / REAL_LIVE | 60 min | same as `aq` |
+| cityAq | Open-Meteo Air Quality, same grid, ONE request; backup: FMI's SILAM model, one request per city | air_quality / REAL_LIVE | 60 min | same as `aq` |
 | gdelt | GDELT DOC 2.0 artlist, configurable queries (`lib/config.js` / `GDELT_QUERIES`) | news / MEDIA_REPORTED | 15 min | article volume + recency only, **capped at 3** |
 | sachet | NDMA SACHET RSS + CAP 1.2 XML (India) | alerts / REAL_LIVE | 15 min | CAP Extreme → 5, anything else issued → 4 |
 | wmoAlerts | WMO Severe Weather Information Centre | alerts / REAL_LIVE | 20 min | the issuing authority's own level |
@@ -195,12 +195,15 @@ Every source normalizes into this shape. The list of types and layers lives in `
 | anomaly | Open-Meteo archive (ERA5): latest archived day vs same ±3-day window over the previous 10 years | anomaly / REAL_STATIC | 24 h | only if \|Δ\| ≥ 3 °C and \|z\| ≥ 1.75; z ≥ 2.5 → 3, ≥ 3.5 → 4 |
 | mosdac, iudx | **planned stubs** in `connectors/`, no network code | — | disabled | — |
 
-Open-Meteo's free tier allows 10,000 calls a day and bills a multi-point request **per point**, which is why the city grid refreshes every 30 and 60 minutes. The limit counts per address, and a hosting provider shares its addresses between many customers, so it can be used up by others. Then the weather comes from two keyless backups (`adapters/weatherBackup.js`):
+Open-Meteo's free tier allows 10,000 calls a day and bills a multi-point request **per point**, which is why the city grid refreshes every 30 and 60 minutes. The limit counts per address, and a hosting provider shares its addresses between many customers, so it can be used up by others. Then keyless backups take over (`adapters/weatherBackup.js`, `adapters/silam.js`), and the app names them:
 
-- **now and the past day:** the nearest airport's own reports (METAR), measured, from the US [Aviation Weather Center](https://aviationweather.gov/data/api/)
-- **the hours ahead:** the forecast of the German weather service [DWD](https://www.dwd.de/), through [Bright Sky](https://brightsky.dev/). Outside Germany it rarely has a rain probability, so the app says "Rain", "Snow" or "Dry" instead of a percentage
+- **Weather, now and the past day:** the nearest airport's own reports (METAR), measured, from the US [Aviation Weather Center](https://aviationweather.gov/data/api/)
+- **Weather, the hours ahead:** the forecast of the German weather service [DWD](https://www.dwd.de/), through [Bright Sky](https://brightsky.dev/). Outside Germany it rarely has a rain probability, so the app says "Rain", "Snow" or "Dry" instead of a percentage
+- **Air quality:** the [SILAM](https://silam.fmi.fi/) model of the Finnish Meteorological Institute (FMI, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), hourly on a 20 km grid. The US AQI is worked out from it (`lib/aqi.js`)
 
-A host that answers "too many requests" is left alone until its limit restarts, one hour at most. If every source fails, the app says that the weather is unavailable; it never invents it.
+Both air-quality sources are models, and they can be a whole AQI band apart. Checked against measured PM2.5 in 8 cities (OpenAQ, 11 to 20 December 2026), SILAM's daily mean was in the right band 53 times out of 73, Open-Meteo's 39 times; in Delhi and Mumbai Open-Meteo was 42% too low. A `WAQI_TOKEN` adds measurements, and the area pulse then uses those.
+
+A host that answers "too many requests" is left alone until its limit restarts, one hour at most. If every source fails, the app says that the value is unavailable; it never invents one. River forecasts, news and the comparisons with earlier years have no backup.
 
 ### The estimates
 
@@ -221,7 +224,7 @@ Honesty rules the adapters follow:
 - Every source is an independent adapter on its own timer (`lib/normalize.js`). `Promise.allSettled` + per-source try/catch: a failing, slow or hanging source never blocks or sinks the others, and the server never exits because of one.
 - At startup every source is `waiting` until it has answered. The app says that it is loading, and shows each source as it arrives.
 - A failed refresh keeps serving the last good data for a grace period (flagged `stale`), then shows nothing. A gap stays a gap: it is never filled with made-up data.
-- A failed source is tried again after 30 s, then after twice as long each time, up to 1 h or its own refresh interval if that is longer; or when the upstream said to come back.
+- A failed source is tried again after 30 s, then after twice as long each time, up to 1 h or its own refresh interval if that is longer. A source without a backup whose upstream said when to come back is asked then.
 
 ## Mock file
 
@@ -236,6 +239,7 @@ config/                world cities, river points, Jaipur's roads and monuments
 adapters/              one independent module per source
   pointConditions.js   weather + air for any point, on demand
   weatherBackup.js     weather when Open-Meteo doesn't answer: metar.js + brightSky.js
+  silam.js             air quality when Open-Meteo doesn't answer
   trafficEstimate.js  visitors.js   the estimates
 connectors/            sources that need a registered account (GEE, MOSDAC, Bhuvan, IUDX)
 lib/
@@ -249,6 +253,7 @@ lib/
   areaAlerts.js        which official alerts cover a point
   hotspots.js          where independent serious signals coincide
   heuristics.js        every threshold and weight used by the above
+  aqi.js               the US Air Quality Index: its bands, and the index from concentrations
   pointCache.js        per-cell cache with a budget for new points
   params.js            query validation     rateLimit.js  per-client limit
   hazards.js  gazetteer.js  weatherCodes.js  mock.js  http.js  geo.js  time.js  config.js

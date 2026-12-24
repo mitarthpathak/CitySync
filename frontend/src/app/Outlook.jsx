@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Table2, TrendingUp } from 'lucide-react'
-import { emptyReason, isDrawable, nowIndexOf, placeTime, readingText, ticksFor, weatherCredit } from '../lib/hours.js'
+import { chartCredit, emptyReason, isDrawable, nowIndexOf, placeTime, readingText, ticksFor } from '../lib/hours.js'
 import { useElementSize } from '../lib/useElementSize.js'
 
 const HEIGHT = 104
@@ -175,7 +175,7 @@ export default function Outlook({ conditions, pending }) {
       {hours.length > 0 && !asTable && (
         <p className="cp-outlook-foot">
           <span aria-live="polite">{hover === null ? 'Hover or use the arrow keys to read any hour.' : <><b>{when}</b>{active > nowIndex ? ' · forecast' : ''}</>}</span>
-          <span>Solid: up to now. Dashed: forecast. {weatherCredit(conditions.weather?.sources)}. Times local to the place.</span>
+          <span>Solid: up to now. Dashed: forecast. {chartCredit(conditions)}. Times local to the place.</span>
         </p>
       )}
     </section>

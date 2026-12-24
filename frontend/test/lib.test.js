@@ -6,7 +6,7 @@ import { isValidEvent } from '../src/lib/severity.js'
 import { rawRows } from '../src/lib/rawFields.js'
 import { scoreWards } from '../src/lib/scoreWards.js'
 import { formatAgo } from '../src/lib/time.js'
-import { emptyReason, isDrawable, readingText, weatherCredit } from '../src/lib/hours.js'
+import { chartCredit, emptyReason, isDrawable, readingText } from '../src/lib/hours.js'
 import { incidentTile, rainTile, trafficTile } from '../src/app/areaTiles.js'
 import { DEFAULT_RADIUS_KM, LOCATIONS, fromSearch, toLocation, toSearch } from '../src/config/locations.config.js'
 
@@ -89,10 +89,12 @@ test('incident tile: confirmed ones hide the simulated ones', () => {
 })
 
 test('charts name their real source', () => {
-  assert.equal(weatherCredit({ past: 'Open-Meteo', ahead: 'Open-Meteo' }), 'Open-Meteo model')
-  assert.equal(weatherCredit(null), 'Open-Meteo model')
-  assert.match(weatherCredit({ past: 'Jaipur Airport', ahead: 'DWD forecast' }), /Jaipur Airport, until now; then DWD forecast/)
-  assert.match(weatherCredit({ past: 'Jaipur Airport', ahead: null }), /^Weather: Jaipur Airport\./)
+  const credit = (past, ahead, source) => chartCredit({ weather: { sources: { past, ahead } }, air: { source } })
+  assert.equal(credit('Open-Meteo', 'Open-Meteo', 'Open-Meteo'), 'Open-Meteo model')
+  assert.equal(chartCredit({ weather: { sources: null }, air: {} }), 'Open-Meteo model', 'an older server names none')
+  assert.equal(credit('Jaipur Airport', 'DWD forecast', 'Open-Meteo'), 'Weather: Jaipur Airport, until now; then DWD forecast. Air quality: Open-Meteo model')
+  assert.equal(credit('Jaipur Airport', null, 'SILAM (FMI)'), 'Weather: Jaipur Airport. Air quality: SILAM (FMI) model')
+  assert.equal(credit('Open-Meteo', 'Open-Meteo', 'SILAM (FMI)'), 'Weather: Open-Meteo. Air quality: SILAM (FMI) model')
 })
 
 test('charts without numbers: words for what is known, no claim about what is not', () => {

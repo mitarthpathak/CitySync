@@ -13,7 +13,7 @@ const { AMER, haversineKm } = require('../lib/geo');
 const { istClock, dayTypeOf } = require('../lib/time');
 const { typicalRainMm } = require('../lib/weatherCodes');
 const { ROADS } = require('../config/jaipur');
-const { awaitPointConditions } = require('./pointConditions');
+const { awaitWeather } = require('./pointConditions');
 const { traffic: H } = require('../lib/heuristics');
 const TROUBLE_SPOTS = require('../data/places.json');
 
@@ -82,8 +82,8 @@ function estimateTraffic(nowMs, current = null) {
 
 /** For the scheduler: the estimate with the weather Amer has right now (cached; no extra request). */
 async function fetchTrafficEstimate() {
-  const { weather } = await awaitPointConditions(AMER.lat, AMER.lng);
-  return estimateTraffic(Date.now(), weather.data?.current ?? null);
+  const weather = await awaitWeather(AMER.lat, AMER.lng);
+  return estimateTraffic(Date.now(), weather?.current ?? null);
 }
 
 module.exports = { fetchTrafficEstimate, estimateTraffic };

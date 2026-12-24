@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { fetchJson } = require('../lib/http');
+const { fetchJson, withBackup } = require('../lib/http');
 const { makeEvent } = require('../lib/event');
 const { wardAt } = require('../lib/wards');
 const { typicalRainMm } = require('../lib/weatherCodes');
@@ -29,24 +29,28 @@ const cellOf = (p) => `${p.lat.toFixed(1)},${p.lng.toFixed(1)}`;
 const CELLS = [...new Set(places.map(cellOf))];
 
 /** Hourly rain per cell: Map cell -> [{ at, mm, probPct }]. Each value covers the hour before `at`. */
-async function fetchRain() {
+const fetchRain = () => withBackup(fetchModelRain, fetchBackupRain);
+
+async function fetchModelRain() {
   const points = CELLS.map((c) => c.split(','));
-  try {
-    const data = await fetchJson(
-      `https://api.open-meteo.com/v1/forecast?latitude=${points.map(([lat]) => lat)}&longitude=${points.map(([, lng]) => lng)}`
-      + `&hourly=precipitation,precipitation_probability&past_hours=${H.memoryHours}&forecast_hours=${H.nextHours + 1}&timeformat=unixtime&timezone=GMT`,
-    );
-    const list = Array.isArray(data) ? data : [data];
-    if (list.length !== CELLS.length || !list.every((d) => Array.isArray(d.hourly?.time))) throw new Error('unexpected payload: missing hourly rain');
-    const rain = list.map(({ hourly: h }) => h.time.map((t, i) => ({ at: t * 1000, mm: h.precipitation?.[i] ?? 0, probPct: h.precipitation_probability?.[i] ?? null })));
-    return { source: 'Open-Meteo', rainOf: new Map(CELLS.map((c, i) => [c, rain[i]])) };
-  } catch (err) {
-    // One series for the whole city, from the airport's reports and the DWD forecast. Those often say
-    // "light rain" without an amount; the middle of that class is used.
-    const backup = await fetchBackupWeather(26.9, 75.8).catch(() => { throw err; });
-    const hours = backup.hours.map((h) => ({ at: Date.parse(h.at), mm: h.precipMm ?? typicalRainMm(h.weatherCode), probPct: h.precipProbPct }));
-    return { source: [...new Set([backup.sources.past, backup.sources.ahead])].filter(Boolean).join(' + '), rainOf: new Map(CELLS.map((c) => [c, hours])) };
-  }
+  const data = await fetchJson(
+    `https://api.open-meteo.com/v1/forecast?latitude=${points.map(([lat]) => lat)}&longitude=${points.map(([, lng]) => lng)}`
+    + `&hourly=precipitation,precipitation_probability&past_hours=${H.memoryHours}&forecast_hours=${H.nextHours + 1}&timeformat=unixtime&timezone=GMT`,
+  );
+  const list = Array.isArray(data) ? data : [data];
+  if (list.length !== CELLS.length || !list.every((d) => Array.isArray(d.hourly?.time))) throw new Error('unexpected payload: missing hourly rain');
+  const rain = list.map(({ hourly: h }) => h.time.map((t, i) => ({ at: t * 1000, mm: h.precipitation?.[i] ?? 0, probPct: h.precipitation_probability?.[i] ?? null })));
+  return { source: 'Open-Meteo', rainOf: new Map(CELLS.map((c, i) => [c, rain[i]])) };
+}
+
+/**
+ * One series for the whole city, from the airport's reports and the DWD forecast. Those often say
+ * "light rain" without an amount; the middle of that class is used.
+ */
+async function fetchBackupRain() {
+  const { hours, sources } = await fetchBackupWeather(26.9, 75.8);
+  const rain = hours.map((h) => ({ at: Date.parse(h.at), mm: h.precipMm ?? typicalRainMm(h.weatherCode), probPct: h.precipProbPct }));
+  return { source: [...new Set([sources.past, sources.ahead])].filter(Boolean).join(' + '), rainOf: new Map(CELLS.map((c) => [c, rain])) };
 }
 
 /** Water on the ground (fading) and expected (weighted by its probability), in mm. */

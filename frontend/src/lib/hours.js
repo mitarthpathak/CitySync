@@ -10,12 +10,14 @@ export function nowIndexOf(hours, now = Date.now()) {
   return Math.min(Math.max(past - 1, 0), Math.max(hours.length - 1, 0))
 }
 
-/** Where the weather in the charts comes from. `sources`: { past, ahead } from /api/local. */
-export function weatherCredit(sources) {
-  if (!sources || (sources.past === 'Open-Meteo' && sources.ahead === 'Open-Meteo')) return 'Open-Meteo model'
-  const { past, ahead } = sources
-  const weather = past === ahead || !ahead ? past : `${past}, until now; then ${ahead}`
-  return `Weather: ${weather}. Air quality: Open-Meteo model`
+const USUAL = 'Open-Meteo'
+
+/** Where the charts come from: `weather.sources` { past, ahead } and `air.source`, from /api/local. */
+export function chartCredit({ weather, air } = {}) {
+  const { past = USUAL, ahead = USUAL } = weather?.sources ?? {}
+  const airFrom = air?.source ?? USUAL
+  if ([past, ahead, airFrom].every((from) => from === USUAL)) return 'Open-Meteo model'
+  return `Weather: ${past === ahead || !ahead ? past : `${past}, until now; then ${ahead}`}. Air quality: ${airFrom} model`
 }
 
 /** What falls in an hour, by its WMO weather code: 'Dry', 'Rain' or 'Snow'; null when unknown. */

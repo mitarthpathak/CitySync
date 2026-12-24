@@ -1,11 +1,12 @@
 'use strict';
 
-const { fetchJson } = require('../lib/http');
+const { fetchJson, withBackup, mapLimit } = require('../lib/http');
 const { makeEvent } = require('../lib/event');
 const { openMeteoTimeToIso, openMeteoHoursToMs } = require('../lib/time');
 const { describeWeatherCode, severityFromTemperature } = require('../lib/weatherCodes');
 const { fetchStations } = require('./metar');
-const { bandFromAqi } = require('./airQuality');
+const { fetchBackupAirNow, SOURCE: SILAM, SOURCE_URL: SILAM_URL } = require('./silam');
+const { bandFromAqi } = require('../lib/aqi');
 const CITIES = require('../config/world-cities');
 const config = require('../lib/config');
 
@@ -49,6 +50,7 @@ let latestDailyMax = { at: 0, byCity: new Map() };
  */
 async function fetchAirportWeather() {
   const reports = await fetchStations(CITIES.map((c) => c.icao));
+  if (!reports.size) throw new Error('no airport has reported lately');
   return CITIES.filter((c) => reports.has(c.icao)).map((city) => {
     const r = reports.get(city.icao);
     const heatNote = r.tempC >= 40 ? ' (extreme heat)' : r.tempC >= 35 ? ' (heat)' : '';
@@ -68,15 +70,8 @@ async function fetchAirportWeather() {
 }
 
 /** One Open-Meteo request -> one weather event per city. */
-async function fetchCityWeather() {
-  let list;
-  try {
-    list = asList(await fetchJson(WEATHER_URL, { timeoutMs: 12000 }));
-  } catch (err) {
-    const events = await fetchAirportWeather().catch(() => []);
-    if (events.length) return events;
-    throw err;
-  }
+async function fetchModelWeather() {
+  const list = asList(await fetchJson(WEATHER_URL, { timeoutMs: 12000 }));
   const events = [];
   const dailyMax = new Map();
 
@@ -169,8 +164,32 @@ async function fetchCityWeather() {
   return events;
 }
 
+function cityAirEvent(city, { at, aqi, pm25, source, sourceUrl }) {
+  const { label, severity } = bandFromAqi(aqi);
+  return makeEvent({
+    id: `aq-${slug(city.name)}-${at}`,
+    type: 'air_quality',
+    title: `${city.name} air quality: AQI ${aqi} (${label})${pm25 === null ? '' : `, PM2.5 ${pm25} µg/m³`}`,
+    lat: city.lat,
+    lng: city.lng,
+    timestamp: at,
+    severity,
+    source,
+    sourceUrl,
+    raw: { city: city.name, country: city.country, us_aqi: aqi, band: label, pm2_5: pm25 },
+  });
+}
+
+/** The grid from the backup model, which answers for one place at a time: about half a minute. */
+async function fetchBackupCityAir() {
+  const read = (city) => fetchBackupAirNow(city.lat, city.lng);
+  const [first, ...rest] = CITIES;
+  const air = [await read(first), ...(await mapLimit(rest, 4, read))]; // when the first fails, don't ask for the others
+  return CITIES.map((city, i) => air[i] && cityAirEvent(city, { ...air[i], source: SILAM, sourceUrl: SILAM_URL })).filter(Boolean);
+}
+
 /** One Open-Meteo Air Quality request -> one air_quality event per city. */
-async function fetchCityAirQuality() {
+async function fetchModelAir() {
   const list = asList(await fetchJson(AQ_URL, { timeoutMs: 12000 }));
   const events = [];
 
@@ -179,28 +198,14 @@ async function fetchCityAirQuality() {
     const current = data?.current;
     // Open-Meteo returns null us_aqi where the model has no value; skip, never invent one.
     if (!current || typeof current.us_aqi !== 'number') return;
-
-    const { us_aqi, pm2_5 = null } = current;
-    const { label, severity } = bandFromAqi(us_aqi);
-    const pmText = pm2_5 === null ? '' : `, PM2.5 ${pm2_5} µg/m³`;
     try {
-      events.push(
-        makeEvent({
-          id: `aq-${slug(city.name)}-${current.time}`,
-          type: 'air_quality',
-          title: `${city.name} air quality: AQI ${us_aqi} (${label})${pmText}`,
-          lat: city.lat,
-          lng: city.lng,
-          timestamp: openMeteoTimeToIso(current.time, data.utc_offset_seconds),
-          severity,
-          source: 'Open-Meteo AQ',
-          isSimulated: false,
-          layer: 'air_quality',
-          tag: 'REAL_LIVE',
-          sourceUrl: `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${city.lat}&longitude=${city.lng}&current=us_aqi,pm2_5,pm10&timezone=auto`,
-          raw: { city: city.name, country: city.country, us_aqi, band: label, pm2_5 },
-        }),
-      );
+      events.push(cityAirEvent(city, {
+        at: openMeteoTimeToIso(current.time, data.utc_offset_seconds),
+        aqi: current.us_aqi,
+        pm25: current.pm2_5 ?? null,
+        source: 'Open-Meteo AQ',
+        sourceUrl: `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${city.lat}&longitude=${city.lng}&current=us_aqi,pm2_5,pm10&timezone=auto`,
+      }));
     } catch {
       /* skip */
     }
@@ -209,6 +214,9 @@ async function fetchCityAirQuality() {
   if (!events.length) throw new Error('no usable city in the air-quality response');
   return events;
 }
+
+const fetchCityWeather = () => withBackup(fetchModelWeather, fetchAirportWeather);
+const fetchCityAirQuality = () => withBackup(fetchModelAir, fetchBackupCityAir);
 
 const getLatestDailyMax = () => latestDailyMax;
 

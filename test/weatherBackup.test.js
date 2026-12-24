@@ -90,7 +90,7 @@ test('backup: either source will do; with neither it fails instead of inventing 
   const station = await fetchBackupWeather(...AMER, NOW);
   assert.deepEqual([station.current.tempC, station.sources.ahead], [18, null]);
   delete hosts['aviationweather.gov'];
-  await assert.rejects(fetchBackupWeather(...AMER, NOW), /no backup/);
+  await assert.rejects(fetchBackupWeather(...AMER, NOW), /neither/);
 });
 
 test('"too many requests": how long to wait, from the header or from the words', () => {

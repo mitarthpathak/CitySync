@@ -8,7 +8,7 @@ export const LAYERS = [
   { id: 'alerts', label: 'Official Alerts', Icon: Siren, glyph: 'alert', hint: 'Official warnings: NDMA SACHET (India), WMO national met services (Russia, Europe, S. America, N. Africa), GDACS disasters worldwide. Brightest pulse: highest trust.' },
   { id: 'earthquakes', label: 'Earthquakes', Icon: Waves, glyph: 'quake', hint: 'USGS. Ring radius scales with magnitude.' },
   { id: 'weather', label: 'Weather', Icon: CloudRain, glyph: 'weather', hint: 'Current conditions from Open-Meteo, or from airport reports when it does not answer.' },
-  { id: 'air_quality', label: 'Air Quality', Icon: AirVent, glyph: 'aq', hint: 'Open-Meteo AQ. Disc colour = US AQI band.' },
+  { id: 'air_quality', label: 'Air Quality', Icon: AirVent, glyph: 'aq', hint: 'Modelled by Open-Meteo, or by the Finnish Meteorological Institute (SILAM) when it does not answer. Disc colour = US AQI band.' },
   { id: 'aqi_station', label: 'AQI Stations', Icon: Radio, glyph: 'aqi-station', hint: 'WAQI ground stations, compared against the modelled reading above - a gap between them is shown, not hidden.' },
   { id: 'traffic', label: 'Traffic', Icon: Car, glyph: 'traffic', hint: 'Estimate for Jaipur\'s main roads from typical rush hours and the weather. TomTom\'s live readings replace it when the server has a key.' },
   { id: 'flood_forecast', label: 'Flood Forecast', Icon: Droplets, glyph: 'flood', hint: 'Open-Meteo Flood (GloFAS): MODELLED river discharge forecast, never a measured gauge reading.' },

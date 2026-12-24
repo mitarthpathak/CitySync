@@ -222,7 +222,7 @@ function Trust() {
       </ul>
       {/* Checkable facts only: lib/sources.js (open providers), config/world-cities.js, lib/envelope.js (tags; the fifth, SIMULATED, only exists in the offline demo). */}
       <div className="ml-stats">
-        {[[9, 'open data providers'], [49, 'world cities watched'], [4, 'trust labels']].map(([value, label]) => <div key={label}><strong><CountUp value={value} duration={1.4} /></strong><span>{label}</span></div>)}
+        {[[10, 'open data providers'], [49, 'world cities watched'], [4, 'trust labels']].map(([value, label]) => <div key={label}><strong><CountUp value={value} duration={1.4} /></strong><span>{label}</span></div>)}
       </div>
     </section>
   )

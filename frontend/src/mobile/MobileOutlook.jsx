@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Table2, TrendingUp } from 'lucide-react'
 import { HourTable, PANELS } from '../app/Outlook.jsx'
-import { emptyReason, isDrawable, nowIndexOf, placeTime, readingText, ticksFor, weatherCredit } from '../lib/hours.js'
+import { chartCredit, emptyReason, isDrawable, nowIndexOf, placeTime, readingText, ticksFor } from '../lib/hours.js'
 import { tick } from '../lib/haptics.js'
 import { useElementSize } from '../lib/useElementSize.js'
 
@@ -90,7 +90,7 @@ export default function MobileOutlook({ conditions, pending }) {
           )}
           {width > 0 && !usable && <p className="mb-hint">{emptyReason(key, hours, nowIndex, offsetSec)}</p>}
         </div>
-        <p className="mb-hint">Solid: up to now. Dotted: forecast. {weatherCredit(conditions?.weather?.sources)}. Times local to the place.</p>
+        <p className="mb-hint">Solid: up to now. Dotted: forecast. {chartCredit(conditions ?? undefined)}. Times local to the place.</p>
       </div>
     </section>
   )
