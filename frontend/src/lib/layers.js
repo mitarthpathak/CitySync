@@ -7,16 +7,16 @@ import { AirVent, Car, CloudRain, Droplets, FlaskConical, Newspaper, Radio, Sire
 export const LAYERS = [
   { id: 'alerts', label: 'Official Alerts', Icon: Siren, glyph: 'alert', hint: 'Official warnings: NDMA SACHET (India), WMO national met services (Russia, Europe, S. America, N. Africa), GDACS disasters worldwide. Brightest pulse: highest trust.' },
   { id: 'earthquakes', label: 'Earthquakes', Icon: Waves, glyph: 'quake', hint: 'USGS. Ring radius scales with magnitude.' },
-  { id: 'weather', label: 'Weather', Icon: CloudRain, glyph: 'weather', hint: 'Open-Meteo current conditions.' },
+  { id: 'weather', label: 'Weather', Icon: CloudRain, glyph: 'weather', hint: 'Current conditions from Open-Meteo, or from airport reports when it does not answer.' },
   { id: 'air_quality', label: 'Air Quality', Icon: AirVent, glyph: 'aq', hint: 'Open-Meteo AQ. Disc colour = US AQI band.' },
   { id: 'aqi_station', label: 'AQI Stations', Icon: Radio, glyph: 'aqi-station', hint: 'WAQI ground stations, compared against the modelled reading above - a gap between them is shown, not hidden.' },
-  { id: 'traffic', label: 'Traffic', Icon: Car, glyph: 'traffic', hint: 'TomTom real-time flow and incidents. Needs a free API key.' },
+  { id: 'traffic', label: 'Traffic', Icon: Car, glyph: 'traffic', hint: 'Estimate for Jaipur\'s main roads from typical rush hours and the weather. TomTom\'s live readings replace it when the server has a key.' },
   { id: 'flood_forecast', label: 'Flood Forecast', Icon: Droplets, glyph: 'flood', hint: 'Open-Meteo Flood (GloFAS): MODELLED river discharge forecast, never a measured gauge reading.' },
   { id: 'rain_forecast', label: 'Rain Forecast', Icon: Umbrella, glyph: 'rain-forecast', hint: 'Open-Meteo forecast probability, not observed rain - a possibility, not a confirmed prediction.' },
   { id: 'news', label: 'News', Icon: Newspaper, glyph: 'news', hint: 'GDELT media mentions: weakest signal, never a confirmed incident.' },
   { id: 'climate', label: 'Climate', Icon: Thermometer, glyph: 'climate', hint: 'NASA POWER daily temperature + rain (a few days behind, not live).' },
   { id: 'anomaly', label: 'Anomalies', Icon: TrendingUp, glyph: 'anomaly', hint: 'Latest archived daily max far from the 10-year normal for that date (Open-Meteo ERA5).' },
-  { id: 'simulated', label: 'Simulated', Icon: FlaskConical, glyph: 'sim', hint: 'Generated Amer demo feed. Not real.' },
+  { id: 'simulated', label: 'Simulated', Icon: FlaskConical, glyph: 'sim', hint: 'Made up for the offline demo. Not real.' },
 ]
 export const LAYER_IDS = LAYERS.map((l) => l.id)
 export const LAYER_BY_ID = Object.fromEntries(LAYERS.map((l) => [l.id, l]))
@@ -56,7 +56,7 @@ export const TAGS = {
   REAL_LIVE: { label: 'Live data', badge: null },
   REAL_STATIC: { label: 'Real data, not live', badge: 'STATIC' },
   MEDIA_REPORTED: { label: 'Media mentions, not confirmed', badge: 'MEDIA' },
-  ESTIMATED: { label: 'Estimated', badge: 'ESTIMATED' },
+  ESTIMATED: { label: 'Estimated, not measured', badge: 'ESTIMATED' },
   SIMULATED: { label: 'Simulated, not real', badge: 'SIMULATED' },
 }
 
@@ -71,18 +71,18 @@ export function safeUrl(url) {
   }
 }
 
+const STATUS_RANK = { live: 5, estimate: 4, mock: 3, waiting: 2, down: 1 }
+
 /**
- * Roll up /health `sources` into one status per layer:
- * live if any real source on it is live, else mock, else down; null when nothing feeds it.
+ * Roll up /health `sources` into one status per layer: the best that any of its sources has.
+ * A layer without a source is left out.
  */
 export function layerStatuses(sources) {
   const out = {}
   for (const src of Object.values(sources ?? {})) {
     if (!src || src.status === 'disabled' || !LAYER_BY_ID[src.layer]) continue
-    const status = src.status === 'sim' ? 'live' : src.status
-    const current = out[src.layer]
-    const rank = { live: 3, mock: 2, down: 1 }
-    if (!current || (rank[status] ?? 0) > (rank[current] ?? 0)) out[src.layer] = status
+    const status = src.simulated ? 'mock' : src.estimated && src.status === 'live' ? 'estimate' : src.status
+    if (!out[src.layer] || (STATUS_RANK[status] ?? 0) > (STATUS_RANK[out[src.layer]] ?? 0)) out[src.layer] = status
   }
   return out
 }

@@ -1,9 +1,9 @@
 import { lazy, Suspense, useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Flame } from 'lucide-react'
+import { LivePill } from '../app/Connection.jsx'
 import Logo from '../app/Logo.jsx'
 import { SEVERITY_FILTERS, STATUS_TEXT, useGlobalModel } from '../app/useGlobalModel.js'
-import { LAYERS } from '../lib/layers.js'
 import { SEVERITY_COLORS, SEVERITY_NAMES, colorOf } from '../lib/severity.js'
 import { tick } from '../lib/haptics.js'
 import CountUp from '../scene/CountUp.jsx'
@@ -18,7 +18,7 @@ const PEEK_PX = 316 // handle, headline, one row of cards, and the tab bar over 
 /** The world on a phone: a full-screen globe in space with everything else in a sheet below it. */
 export default function MobileGlobal({ active, feed, focus, onFlyTo, onFocusEvent, onSelectEvent }) {
   const { loading, error, lastUpdated } = feed
-  const { allEvents, visible, layers, toggleLayer, minSeverity, setMinSeverity, counts, statuses, deck: events, stats, health, realSources, hotspots } = useGlobalModel(feed, active)
+  const { allEvents, visible, chips, layers, toggleLayer, minSeverity, setMinSeverity, counts, statuses, deck: events, stats, health, realSources, hotspots } = useGlobalModel(feed, active)
   const [snap, setSnap] = useState('peek')
   const deck = useEventDeck({ focus, events, active, onFlyTo })
   const [aimed, setAimed] = useState(null) // the globe left the current card once a finger turned it
@@ -32,7 +32,6 @@ export default function MobileGlobal({ active, feed, focus, onFlyTo, onFocusEven
     onFocusEvent(event)
   }, [allEvents, onFocusEvent])
 
-  const status = error ? 'Reconnecting…' : health.mode === 'mock' ? 'Demo data' : `${health.liveSources ?? '–'} live sources`
   return (
     <div className="mb-space">
       <Starfield active={active} />
@@ -50,7 +49,7 @@ export default function MobileGlobal({ active, feed, focus, onFlyTo, onFocusEven
 
       <header className="mb-top">
         <Link to="/" className="mb-brand" aria-label="CitySync: back to the landing page"><Logo /><span>CitySync</span></Link>
-        <span className="mb-livepill" data-state={error ? 'offline' : health.mode === 'mock' ? 'mock' : 'live'}><i />{status}</span>
+        <LivePill />
       </header>
       <h1 className="mb-title" data-hidden={deck.touring || snap !== 'peek'}>The world,<br />in pulse.</h1>
 
@@ -103,7 +102,7 @@ export default function MobileGlobal({ active, feed, focus, onFlyTo, onFocusEven
         <section className="mb-block">
           <h3>Layers</h3>
           <div className="mb-layers">
-            {LAYERS.map(({ id, label, Icon }) => {
+            {chips.map(({ id, label, Icon }) => {
               const state = statuses[id] ?? 'none'
               return (
                 <button key={id} type="button" aria-pressed={layers[id]} onClick={() => { tick(); toggleLayer(id) }}>
@@ -120,7 +119,7 @@ export default function MobileGlobal({ active, feed, focus, onFlyTo, onFocusEven
           <div><strong>{stats.alerts}</strong><span>official alerts</span></div>
           <div><strong>{stats.countries}</strong><span>countries</span></div>
         </section>
-        <p className="mb-hint mb-block"><b>MEDIA</b>: news mentions, not confirmed. <b>ESTIMATED</b>: model output. <b>STATIC</b>: real, not live. <b>SIMULATED</b>: demo data.</p>
+        <p className="mb-hint mb-block"><b>MEDIA</b>: news mentions, not confirmed. <b>ESTIMATED</b>: worked out, not measured. <b>STATIC</b>: real, not live.{health.mode === 'mock' && <> <b>SIMULATED</b>: demo data.</>}</p>
       </SnapSheet>
     </div>
   )

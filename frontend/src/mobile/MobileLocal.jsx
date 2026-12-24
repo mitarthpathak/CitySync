@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { motion, useMotionValueEvent, useScroll, useTransform } from 'framer-motion'
 import { ChevronDown, ChevronRight, Database, MapPin } from 'lucide-react'
 import AreaAlerts from '../app/AreaAlerts.jsx'
+import { ConnectionNote } from '../app/Connection.jsx'
 import LocalMap from '../app/LocalMap.jsx'
 import LayerChips from '../app/LayerChips.jsx'
 import { Breakdown, LEVELS } from '../app/PulseWhy.jsx'
@@ -101,7 +102,7 @@ export default function MobileLocal({ location, radiusKm, onLocationChange, onRa
       </motion.section>
 
       <div className="mb-content">
-        {error && <p className="mb-card mb-hint" role="status">Can&apos;t reach the CitySync server; retrying{area ? ' (showing the last reading)' : ''}.</p>}
+        <ConnectionNote error={error} hasData={Boolean(area)} />
         {area?.brief && (known || !waiting) && <Rise><Brief brief={area.brief} /></Rise>}
         <AreaAlerts alerts={area?.alerts} onSelectEvent={onSelectEvent} />
         <Rise><Bento location={location} area={area} events={events} onSelectEvent={onSelectEvent} /></Rise>

@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronLeft, ChevronRight, Flame, Info, Maximize2, Minimize2, Pause, Play } from 'lucide-react'
+import { Waiting } from '../app/Connection.jsx'
 import { SEVERITY_FILTERS, STATUS_TEXT, useGlobalModel } from '../app/useGlobalModel.js'
-import { LAYERS, LAYER_BY_ID, TAGS, headline, layerOf, tagOf } from '../lib/layers.js'
+import { LAYER_BY_ID, TAGS, headline, layerOf, tagOf } from '../lib/layers.js'
 import { SEVERITY_COLORS, SEVERITY_NAMES, colorOf, nameOf } from '../lib/severity.js'
 import { formatAgo } from '../lib/time.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
@@ -14,7 +15,7 @@ import { useCinema } from './useCinema.js'
 const GlobeView = lazy(() => import('../app/GlobeView.jsx'))
 
 function LayersCard({ model }) {
-  const { layers, toggleLayer, minSeverity, setMinSeverity, counts, statuses } = model
+  const { chips, layers, toggleLayer, minSeverity, setMinSeverity, counts, statuses, health } = model
   const [legend, setLegend] = useState(false)
   return (
     <section className="dt-glass dt-layers" aria-label="Filters">
@@ -22,7 +23,7 @@ function LayersCard({ model }) {
         {SEVERITY_FILTERS.map(([n, label]) => <button key={n} type="button" aria-pressed={minSeverity === n} onClick={() => setMinSeverity(n)}>{n === 1 ? 'Everything' : `Level ${label}`}</button>)}
       </div>
       <ul>
-        {LAYERS.map(({ id, label, Icon, hint, glyph }) => {
+        {chips.map(({ id, label, Icon, hint, glyph }) => {
           const status = statuses[id] ?? 'none'
           return (
             <li key={id}>
@@ -41,7 +42,7 @@ function LayersCard({ model }) {
         <div className="dt-legend">
           <ul className="mb-ramp">{[1, 2, 3, 4, 5].map((s) => <li key={s}><i style={{ background: SEVERITY_COLORS[s] }} />{SEVERITY_NAMES[s]}</li>)}</ul>
           <p>In Satellite, the dark side is where it is night right now. City lights are a NASA composite, not live.</p>
-          <p><b>MEDIA</b>: news mentions, not confirmed. <b>ESTIMATED</b>: model output. <b>STATIC</b>: real, not live. <b>SIMULATED</b>: demo data.</p>
+          <p><b>MEDIA</b>: news mentions, not confirmed. <b>ESTIMATED</b>: worked out, not measured. <b>STATIC</b>: real, not live.{health.mode === 'mock' && <> <b>SIMULATED</b>: demo data.</>}</p>
         </div>
       )}
     </section>
@@ -55,7 +56,7 @@ function EventRail({ events, tour, loading, onPick }) {
     const row = list?.children[tour.index]
     if (row) list.scrollTo({ top: row.offsetTop - list.clientHeight / 2 + row.clientHeight / 2, behavior: 'smooth' })
   }, [tour.index])
-  if (!events.length) return <p className="mb-deck-empty">{loading ? 'Listening to the world…' : 'Nothing matches these filters right now.'}</p>
+  if (!events.length) return <p className="mb-deck-empty">{loading ? <Waiting>Listening to the world…</Waiting> : 'Nothing matches these filters right now.'}</p>
   return (
     <ul className="dt-rail" ref={listRef}>
       {events.map((e) => {

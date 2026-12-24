@@ -76,7 +76,7 @@
 .mb-brand .cp-logo-mark { width: 32px; height: 22px; color: #fff; }
 .mb-livepill { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; background: rgba(14, 17, 27, .6); font-size: 12px; font-weight: 600; color: #fff; }
 .mb-livepill i { width: 7px; height: 7px; border-radius: 50%; background: #6ee7a0; box-shadow: 0 0 0 0 rgba(110, 231, 160, .6); animation: mb-dot 1.8s infinite; }
-.mb-livepill[data-state='mock'] i { background: #f5b13d; }
+.mb-livepill[data-state='mock'] i, .mb-livepill[data-state='wait'] i { background: #f5b13d; }
 .mb-livepill[data-state='offline'] i { background: #ff6b81; }
 .mb-title { position: absolute; top: calc(var(--mb-top) + 60px); left: 18px; font-size: clamp(30px, 9.4vw, 40px); line-height: .98; font-weight: 700; letter-spacing: -.05em; color: #fff; text-shadow: 0 2px 22px rgba(4, 6, 14, .8); pointer-events: none; transition: opacity .35s, transform .35s; }
 .mb-title[data-hidden='true'] { opacity: 0; transform: translateY(-14px); }

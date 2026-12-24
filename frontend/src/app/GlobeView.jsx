@@ -7,6 +7,7 @@ import { formatAgo } from '../lib/time.js'
 import { useElementSize } from '../lib/useElementSize.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
 import { TAGS, layerLabel, layerOf, tagOf } from '../lib/layers.js'
+import { Waiting } from './Connection.jsx'
 import { createNightSide } from './nightSide.js'
 import { useTheme } from './useTheme.js'
 import './GlobeView.css'
@@ -900,7 +901,7 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
       <p className="gv-status" data-status={status} aria-live="polite">
         <i aria-hidden="true" />
         {status === 'live' && `${shown} events${hidden > 0 ? ` (${hidden} filtered out)` : ''}${clusters.length ? ` · ${clusters.length} crowded areas` : ''}${lastUpdated ? ` · updated ${lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}`}
-        {status === 'loading' && 'Loading events…'}
+        {status === 'loading' && <Waiting>Loading events…</Waiting>}
         {status === 'offline' && `Can't reach the events API, retrying${events.length ? ' (showing last data)' : ''}`}
       </p>
     </div>

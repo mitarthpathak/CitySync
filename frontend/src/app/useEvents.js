@@ -5,6 +5,7 @@ import { isValidEvent } from '../lib/severity.js'
 // Every read of the backend, as hooks. Fetching, sharing, retrying and live refresh are in lib/live.js.
 
 const EMPTY = []
+const NOTHING = Object.freeze({})
 /** Keep only well-formed events; one bad record must not take the view down. */
 const parseEvents = (data) => {
   if (!Array.isArray(data)) throw new Error('unexpected response shape')
@@ -16,7 +17,8 @@ const unwrap = (body) => {
 }
 
 const EVENTS = { pollMs: 45_000, push: true, parse: parseEvents }
-const AREA = { pollMs: 60_000, push: true, parse: unwrap, retryWhile: (d) => d.pending } // cold point: its forecast is being fetched
+const AREA = { pollMs: 60_000, push: true, parse: unwrap, retryWhile: (d) => d.pending, retryMs: 2_500 } // cold point: its forecast is being fetched
+const HEADLINES = { pollMs: 5 * 60_000, parse: parseEvents }
 const HOTSPOTS = { pollMs: 90_000, push: true, parse: unwrap }
 const HEALTH = { pollMs: 30_000, push: true }
 const WARDS = { pollMs: 24 * 60 * 60 * 1000 }
@@ -26,6 +28,9 @@ export function useGlobalEvents(active = true) {
   const { data, ...rest } = useResource(apiUrl('/events', { scope: 'global' }), EVENTS, active)
   return { events: data ?? EMPTY, ...rest }
 }
+
+/** Only the serious ones, for the front page. */
+export const useSeriousEvents = () => useResource(apiUrl('/events', { scope: 'global', minSeverity: 4 }), HEADLINES).data ?? EMPTY
 
 /** Events within `radiusKm` of a point. */
 export function useLocalEvents({ lat, lng }, radiusKm) {
@@ -44,11 +49,8 @@ export function useHotspots(active = true) {
   return useResource(apiUrl('/api/globe'), HOTSPOTS, active).data?.hotspots ?? EMPTY
 }
 
-/** GET /health -> { status: 'ok' | 'offline' | null, mode, count, liveSources, layers, sources, error, lastUpdated } */
-export function useHealth() {
-  const { data, error, lastUpdated } = useResource(apiUrl('/health'), HEALTH)
-  return { ...data, status: error ? 'offline' : data?.status ?? null, error, lastUpdated }
-}
+/** GET /health -> { mode, count, liveSources, waitingSources, layers, sources }, or {} until it has answered. */
+export const useHealth = () => useResource(apiUrl('/health'), HEALTH).data ?? NOTHING
 
 /** Jaipur ward polygons, only fetched when wanted. */
 export const useWards = (wanted) => useResource(apiUrl('/api/wards'), WARDS, wanted).data

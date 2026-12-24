@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useHealth, useHotspots } from './useEvents.js'
-import { LAYER_BY_ID, LAYER_IDS, layerOf, layerStatuses, tagOf } from '../lib/layers.js'
+import { LAYERS, LAYER_BY_ID, LAYER_IDS, layerOf, layerStatuses, tagOf } from '../lib/layers.js'
 import { readStored, writeStored } from '../lib/storage.js'
 
 const PREFS_KEY = 'cp.globeLayers'
 const DECK_SIZE = 14
-export const STATUS_TEXT = { live: 'live', mock: 'mock data (source down)', down: 'source down', none: 'no source yet' }
+export const STATUS_TEXT = { live: 'live', estimate: 'our own estimate', mock: 'demo data', waiting: 'first data on its way', down: 'source down', none: 'no source yet' }
 
 export const SEVERITY_FILTERS = [[1, 'All'], [3, '3+'], [4, '4+']]
 
@@ -53,9 +53,13 @@ export function useGlobalModel(feed, active) {
 
   const setMinSeverity = (n) => setPrefs((p) => ({ ...p, minSeverity: n }))
 
-  // Deck: what is worth looking at first. Real signals only, the most serious of each layer.
+  // Only the offline demo has simulated data; a chip for it anywhere else would only raise questions.
+  const chips = useMemo(() => LAYERS.filter((l) => l.id !== 'simulated' || health.mode === 'mock' || counts.simulated > 0), [health.mode, counts.simulated])
+
+  // Deck: what is worth looking at first. Real signals only, the most serious of each layer. Our
+  // estimate of an ordinary rush hour is no reason to travel around the world.
   const deck = useMemo(
-    () => interleave(visible.filter((e) => !['SIMULATED', 'REAL_STATIC'].includes(tagOf(e))), (a, b) => b.severity - a.severity || Date.parse(b.timestamp) - Date.parse(a.timestamp), DECK_SIZE),
+    () => interleave(visible.filter((e) => !['SIMULATED', 'REAL_STATIC'].includes(tagOf(e)) && !(e.type === 'traffic' && tagOf(e) === 'ESTIMATED')), (a, b) => b.severity - a.severity || Date.parse(b.timestamp) - Date.parse(a.timestamp), DECK_SIZE),
     [visible],
   )
 
@@ -74,7 +78,7 @@ export function useGlobalModel(feed, active) {
       countries: countries.size,
     }
   }, [allEvents, visible, counts.alerts])
-  const realSources = health.sources ? Object.values(health.sources).filter((s) => s.status !== 'disabled' && !s.simulated && !s.static).length : null
+  const realSources = health.sources ? Object.values(health.sources).filter((s) => s.status !== 'disabled' && !s.simulated && !s.estimated && !s.static).length : null
 
-  return { allEvents, visible, layers, toggleLayer, minSeverity, setMinSeverity, counts, statuses, deck, stats, health, realSources, hotspots }
+  return { allEvents, visible, chips, layers, toggleLayer, minSeverity, setMinSeverity, counts, statuses, deck, stats, health, realSources, hotspots }
 }

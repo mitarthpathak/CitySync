@@ -25,8 +25,9 @@ app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
   next();
 });
-app.use(cors(config.corsOrigins.length ? { origin: config.corsOrigins } : {})); // default: any origin (public read-only data)
+app.use(cors({ exposedHeaders: ['Retry-After'], ...(config.corsOrigins.length ? { origin: config.corsOrigins } : {}) })); // default: any origin (public read-only data)
 app.use(compression());
+app.get('/api/stream', stream); // before the rate limit: one long connection, and refusing it only makes a client poll more
 app.use(['/events', '/events.geojson', '/health', '/api'], rateLimit(config.rateLimitPerMinute), (req, res, next) => {
   res.set('Cache-Control', 'no-cache'); // always revalidate; an unchanged answer is a bodyless 304
   next();
@@ -62,12 +63,13 @@ app.get('/events.geojson', async (req, res) => {
 
 // GET /health
 //   feeds   { key: status }  (legacy shape, kept)
-//   sources { key: { label, layer, status: live|mock|down|disabled, stale, count, lastSuccess, lastError, ... } }
+//   sources { key: { label, layer, status: waiting|live|down|disabled|mock, stale, count, lastSuccess, lastError, ... } }
 //   layers  { layer: eventCount }
-//   liveSources  number of real, non-static sources currently live
+//   liveSources     number of real, non-static sources currently live (estimates don't count)
+//   waitingSources  number of those still without a first answer since the server started
 app.get('/health', async (req, res) => {
-  const { events, feeds, sources, layers, liveSources } = await getSourceReport();
-  res.json({ status: 'ok', mode: config.useMock ? 'mock' : 'live', feeds, count: events.length, liveSources, layers, sources });
+  const { events, feeds, sources, layers, liveSources, waitingSources } = await getSourceReport();
+  res.json({ status: 'ok', mode: config.useMock ? 'mock' : 'live', uptimeSec: Math.round(process.uptime()), feeds, count: events.length, liveSources, waitingSources, layers, sources });
 });
 
 app.get('/api/wards', (req, res) => {
@@ -92,7 +94,6 @@ app.get('/api/sources', async (req, res) => {
   res.json(await getSourcesApiReport());
 });
 
-app.get('/api/stream', stream);
 app.use('/api/local', require('./routes/local'));
 app.use('/api/globe', require('./routes/globe'));
 
@@ -135,16 +136,21 @@ if (require.main === module) {
     console.log(
       config.useMock
         ? '[mode] USE_MOCK=true - events.json + bundled datasets, no network calls'
-        : `[mode] live feeds (USGS, Open-Meteo + world city grid, GDELT, NDMA SACHET, WMO SWIC, GDACS) + simulated Amer feed; local scope = ${LOCAL_RADIUS_KM} km around ${AMER.lat}, ${AMER.lng}`,
+        : `[mode] live feeds (USGS, Open-Meteo + world city grid, GDELT, NDMA SACHET, WMO SWIC, GDACS); local scope = ${LOCAL_RADIUS_KM} km around ${AMER.lat}, ${AMER.lng}`,
     );
-    loadMockEvents().then((mock) => console.log(`[mock] ${MOCK_PATH} - ${mock.length} valid event(s)`));
-    if (!config.useMock) {
+    if (config.useMock) {
+      loadMockEvents().then((mock) => console.log(`[mock] ${MOCK_PATH} - ${mock.length} valid event(s)`));
+    } else {
       refreshExposureIfOld();
       prefetchPoint(AMER.lat, AMER.lng);
     }
     // Background refresh: every source on its own timer; endpoints only read the cache.
     startScheduler().catch((err) => console.error('[server] scheduler failed to start:', err));
   });
+  // Keep idle connections open longer than the proxy in front does (Render: up to 75 s). With Node's
+  // own 5 s, the proxy now and then reuses a connection we have just closed, and a visitor gets a 502.
+  server.keepAliveTimeout = 120 * 1000;
+  server.headersTimeout = 125 * 1000;
   server.on('error', (err) => {
     console.error(
       err.code === 'EADDRINUSE'

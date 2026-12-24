@@ -2,20 +2,27 @@
 
 // GET /api/stream - Server-Sent Events. Tells clients THAT something changed and which source;
 // they then re-read the endpoints they use. Cheap to fan out, and a client that misses a
-// message loses nothing (it still polls slowly).
+// message loses nothing: every message carries the current version, and the client also polls slowly.
 //
-//   event: hello    data: { version }
-//   event: update   data: { version, sources: ["usgs"], at }
+//   event: hello    data: { boot, version, heartbeatMs }
+//   event: update   data: { boot, version, sources: ["usgs"], at }
+//   event: ping     data: { boot, version }        every heartbeatMs
+//
+// `boot` changes when the server restarts. The ping is a real event, not an SSE comment, because a
+// browser hides comments from the page: this way a client can tell a quiet stream from a dead one.
 
-const { updates } = require('../lib/normalize');
+const { updates, getVersion } = require('../lib/normalize');
 
 const MAX_CLIENTS = 500;
 const DEBOUNCE_MS = 1000; // at startup many sources land within the same second
-const HEARTBEAT_MS = 25000; // under the usual 30-60 s proxy idle timeouts
+const HEARTBEAT_MS = 20000; // under the usual 30-60 s proxy idle timeouts
+const BOOT = Date.now().toString(36);
 
 const clients = new Set();
 let pending = null;
 let timer = null;
+
+const message = (event, data) => `event: ${event}\ndata: ${JSON.stringify({ boot: BOOT, version: getVersion(), ...data })}\n\n`;
 
 function broadcast(text) {
   for (const res of clients) res.write(text);
@@ -24,13 +31,13 @@ function broadcast(text) {
 updates.on('update', ({ version, source, at }) => {
   pending = { version, at, sources: [...new Set([...(pending?.sources ?? []), source])] };
   timer ??= setTimeout(() => {
-    broadcast(`event: update\ndata: ${JSON.stringify(pending)}\n\n`);
+    broadcast(message('update', pending));
     pending = null;
     timer = null;
   }, DEBOUNCE_MS);
   timer.unref();
 });
-setInterval(() => broadcast(': keep-alive\n\n'), HEARTBEAT_MS).unref();
+setInterval(() => broadcast(message('ping')), HEARTBEAT_MS).unref();
 
 function stream(req, res) {
   if (clients.size >= MAX_CLIENTS) return res.status(503).json({ error: 'too many live connections, poll instead' });
@@ -40,7 +47,7 @@ function stream(req, res) {
     Connection: 'keep-alive',
     'X-Accel-Buffering': 'no',
   });
-  res.write('retry: 5000\nevent: hello\ndata: {}\n\n');
+  res.write(`retry: 5000\n${message('hello', { heartbeatMs: HEARTBEAT_MS })}`);
   clients.add(res);
   req.on('close', () => clients.delete(res));
 }

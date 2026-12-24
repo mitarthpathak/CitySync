@@ -9,17 +9,18 @@
 // Needs the Cloud project registered for Earth Engine (one-time, in the GCP console);
 // until then Earth Engine answers 403 and this source reports down with that message.
 
-const ee = require('@google/earthengine');
 const config = require('../lib/config');
 const { makeEvent } = require('../lib/event');
 const { jaipurBounds } = require('../lib/heuristics');
 
+let ee = null; // the client is most of the server's start-up time, so it loads only when it is used
 let initPromise = null;
 let lastStats = null;
 
 function init() {
   const creds = config.keys.earthEngine;
   if (!creds) return Promise.reject(new Error('EARTH_ENGINE_* not set'));
+  ee ??= require('@google/earthengine');
   initPromise ??= new Promise((resolve, reject) => {
     ee.data.authenticateViaPrivateKey(
       { client_email: creds.clientEmail, private_key: creds.privateKey },
