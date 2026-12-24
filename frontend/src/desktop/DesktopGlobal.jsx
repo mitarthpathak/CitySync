@@ -40,7 +40,7 @@ function LayersCard({ model }) {
       {legend && (
         <div className="dt-legend">
           <ul className="mb-ramp">{[1, 2, 3, 4, 5].map((s) => <li key={s}><i style={{ background: SEVERITY_COLORS[s] }} />{SEVERITY_NAMES[s]}</li>)}</ul>
-          <p>The dark side is where it is night right now. City lights are a NASA composite, not live.</p>
+          <p>In Satellite, the dark side is where it is night right now. City lights are a NASA composite, not live.</p>
           <p><b>MEDIA</b>: news mentions, not confirmed. <b>ESTIMATED</b>: model output. <b>STATIC</b>: real, not live. <b>SIMULATED</b>: demo data.</p>
         </div>
       )}

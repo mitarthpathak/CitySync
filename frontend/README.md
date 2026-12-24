@@ -5,7 +5,7 @@ Vite + React (plain JavaScript) app.
 | Route         | Screen                                                                 |
 | ------------- | ---------------------------------------------------------------------- |
 | `/`           | Front page: a live dotted planet, how it works, and what the trust labels mean. |
-| `/app`        | Global overview: "The world, in pulse." with the 3D globe, day and night, a tour of what matters now, filters and hotspots.             |
+| `/app`        | Global overview: "The world, in pulse." with the 3D globe (real day and night in Satellite), a tour of what matters now, filters and hotspots.             |
 | `/app/local`  | Area pulse for any place: score and why, brief, official alerts, 48 h outlook, live map, possible links, feed. |
 
 `/app` and `/app/local` are both rendered by one `AppShell`, which owns the state (place, open event, globe focus) and the dialogs, and hands them to `DesktopShell` or, up to 820px wide, `MobileShell`. Once the globe has been opened it stays mounted, paused, while My area is showing: starting three.js again is slow.
@@ -68,8 +68,8 @@ Up to 820px wide, so upright tablets too. `useGlobalModel` and `useLocalModel` h
 
 It fills its parent, so give the parent a size.
 
-- **Day and night (`nightSide.js`):** the dark half is where it is night right now, computed from the date (`subsolarPoint` in `lib/sky.js`) and updated every minute. The city lights are taken from NASA's Black Marble composite (`public/textures/city-lights*.webp`); they show where lights normally are, not live data.
-- **Modes:** a Normal / Satellite toggle swaps `globeImageUrl` and `bumpImageUrl` between the local textures in `public/textures/` (`earth-day.jpg`, `earth-blue-marble.jpg`, `earth-topology.png`). Nothing is loaded from a CDN. The choice is remembered.
+- **Day and night (`nightSide.js`), Satellite only:** the dark half is where it is night right now, computed from the date (`subsolarPoint` in `lib/sky.js`) and updated every minute. The city lights are taken from NASA's Black Marble composite (`public/textures/city-lights*.webp`); they show where lights normally are, not live data. The Normal map is evenly lit: shading a street map only hides its labels. `night: true` in `MODES` decides which style gets it, and the photo of the lights is not downloaded until then.
+- **Modes:** a Normal / Satellite toggle swaps the map tiles (OpenStreetMap / Esri World Imagery) and the local textures in `public/textures/` (`earth-day.jpg`, `earth-blue-marble.jpg`, `earth-topology.png`). The texture sits just under the tiles, so the globe is never black while they load or when a tile server is down. The choice is remembered.
 - **Points:** coloured by severity (1 slate, 2 green, 3 amber, 4 orange, 5 red; see `src/lib/severity.js`), taller and wider as severity rises. Events at severity 4 and above also get a pulsing ring. Hovering shows title, source and a **SIMULATED** tag when `isSimulated` is true (titles are HTML-escaped, since they come from third-party feeds).
 - **Performance:** at most 500 points (most severe, then newest) and 24 rings. Unchanged events keep their object identity between polls, so a refresh only adds or removes the meshes that really changed. The WebGL context is released on unmount.
 - **Motion:** the globe spins gently once on load; dragging, zooming, or clicking it (even the background) stops that spin for good — it never resumes on its own. With `prefers-reduced-motion` there is no auto-rotate, no rings and no fly-to animation.
