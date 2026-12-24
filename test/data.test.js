@@ -4,13 +4,12 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { validateEvent, makeEvent, LAYERS } = require('../lib/event');
 const { geometryContains, haversineKm } = require('../lib/geo');
-const { openMeteoHoursToMs, istClock } = require('../lib/time');
+const { openMeteoHoursToMs, istClock, dayTypeOf, clockLabel, utcOffsetOf } = require('../lib/time');
 const { classifyHazard } = require('../lib/hazards');
 const { wardAt, wards } = require('../lib/wards');
 const { nearestPlace } = require('../lib/gazetteer');
 const { SOURCES } = require('../lib/sources');
 const { parseFeed, parseCap } = require('../adapters/sachet');
-const { generateAmerEvents } = require('../adapters/amerSim');
 const { parseWeather, parseAir, fromNow } = require('../adapters/pointConditions');
 const { event } = require('./helpers');
 
@@ -48,6 +47,20 @@ test('time: local Open-Meteo hours become real instants', () => {
   assert.equal(istClock(Date.parse('2026-07-01T20:00Z')).hour, 1);
 });
 
+test('time: kind of day and clock labels in India', () => {
+  const kind = (date) => dayTypeOf(istClock(Date.parse(`${date}T00:30+05:30`)));
+  assert.deepEqual(['2026-12-21', '2026-12-19', '2026-12-20', '2026-12-25'].map(kind), ['work', 'saturday', 'off', 'off']);
+  assert.deepEqual([0, 9, 9.5, 12, 21.5].map(clockLabel), ['12 AM', '9 AM', '9:30 AM', '12 PM', '9:30 PM']);
+});
+
+test('time: the clock at a point, from whichever service knows it, else from the map', () => {
+  const at = (weather, air, lat, lng) => utcOffsetOf({ weather: { data: weather }, air: { data: air } }, { lat, lng });
+  assert.equal(at({ utcOffsetSeconds: 0 }, { utcOffsetSeconds: 3600 }, 51, 0), 0);
+  assert.equal(at({ utcOffsetSeconds: null }, { utcOffsetSeconds: 3600 }, 51, 0), 3600);
+  assert.equal(at(null, null, 26.9, 75.8), 19800);
+  assert.equal(at(null, null, 40.7, -74), -5 * 3600);
+});
+
 test('hazard names in several languages map to one vocabulary', () => {
   const cases = { 'Yellow Fog warning': 'fog', 'NEIGE ET VERGLAS': 'ice', 'Aviso de vientos de nivel amarillo': 'wind', 'VENT VIOLENT': 'wind', 'Forest fire danger': 'wildfire', 'Coastalevent': 'coastal', 'Other severe event': 'other' };
   for (const [text, kind] of Object.entries(cases)) assert.equal(classifyHazard(text).kind, kind, text);
@@ -60,20 +73,6 @@ test('sachet: RSS items and CAP documents parse; an unrelated page yields nothin
   const cap = parseCap('<cap:alert><cap:identifier>1</cap:identifier><cap:info><cap:language>hi</cap:language><cap:event>X</cap:event></cap:info><cap:info><cap:language>en-IN</cap:language><cap:event>Fog</cap:event></cap:info></cap:alert>');
   assert.equal(cap.event, 'Fog');
   assert.throws(() => parseCap('<html></html>'));
-});
-
-test('simulator: valid, always marked simulated, stable within a slot', async () => {
-  const at = Date.now();
-  const a = await generateAmerEvents(at);
-  assert.deepEqual(await generateAmerEvents(at), a);
-  assert.ok(a.length > 0);
-  for (const e of a) {
-    assert.equal(validateEvent(e), null);
-    assert.equal(e.isSimulated, true);
-    assert.equal(e.tag, 'SIMULATED');
-    assert.equal(e.layer, 'simulated');
-  }
-  assert.equal(new Set(a.map((e) => e.id)).size, a.length);
 });
 
 test('point conditions: unix times, missing values stay null, fromNow starts at the current hour', () => {

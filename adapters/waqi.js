@@ -75,7 +75,7 @@ async function fetchWaqi() {
   const settled = await Promise.allSettled(stations.map(fetchStation));
   const events = settled.filter((r) => r.status === 'fulfilled' && r.value).map((r) => r.value);
   // Zero successful stations is a real failure (e.g. no network), not "0 readings right
-  // now" - throw so it falls back to mock/down instead of reporting a misleading "live".
+  // now" - throw so it reports "down" instead of a misleading "live".
   if (!events.length) throw new Error('waqi: no station returned a usable reading');
   return events;
 }

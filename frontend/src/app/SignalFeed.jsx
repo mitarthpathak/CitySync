@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { Waiting } from './Connection.jsx'
 import { colorOf } from '../lib/severity.js'
 import { TAGS, tagOf } from '../lib/layers.js'
 import { formatAgo } from '../lib/time.js'
@@ -7,13 +8,17 @@ import { formatAgo } from '../lib/time.js'
 const SHORT = 6
 const MAX = 60
 
-/** What is happening nearby: real before simulated, worst first. Static context stays on the map. */
+const rank = (e) => (e.isSimulated ? 2 : tagOf(e) === 'ESTIMATED' ? 1 : 0)
+/** A free road, a quiet monument or a dry trouble spot: on the map, but not worth a line here. */
+const isQuietSpot = (e) => e.severity === 1 && ['traffic', 'crowd', 'waterlogging'].includes(e.type)
+
+/** What is happening nearby, worst first; measured before estimated, simulated last. Static context stays on the map. */
 export default function SignalFeed({ events, location, radiusKm, loading, onSelectEvent }) {
   const [expanded, setExpanded] = useState(false)
   const signals = useMemo(
     () => events
-      .filter((e) => tagOf(e) !== 'REAL_STATIC')
-      .sort((a, b) => Number(a.isSimulated) - Number(b.isSimulated) || b.severity - a.severity || Date.parse(b.timestamp) - Date.parse(a.timestamp)),
+      .filter((e) => tagOf(e) !== 'REAL_STATIC' && !isQuietSpot(e))
+      .sort((a, b) => Number(a.isSimulated) - Number(b.isSimulated) || b.severity - a.severity || rank(a) - rank(b) || Date.parse(b.timestamp) - Date.parse(a.timestamp)),
     [events],
   )
   return (
@@ -31,7 +36,7 @@ export default function SignalFeed({ events, location, radiusKm, loading, onSele
         )}
       </header>
       {signals.length === 0 ? (
-        <p className="cp-panel-empty">{loading ? 'Loading signals…' : `No recent signals within ${radiusKm} km of ${location.label}.`}</p>
+        <p className="cp-panel-empty">{loading ? <Waiting>Loading signals…</Waiting> : `No recent signals within ${radiusKm} km of ${location.label}.`}</p>
       ) : (
         <ul className="cp-incident-list">
           {signals.slice(0, expanded ? MAX : SHORT).map((e) => {

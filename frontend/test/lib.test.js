@@ -107,3 +107,13 @@ test('charts without numbers: words for what is known, no claim about what is no
   assert.equal(isDrawable(HOURS(49, (i) => ({ precipProbPct: i % 20 ? null : 3 })), 'precipProbPct'), false)
   assert.equal(isDrawable(HOURS(49, () => ({ precipProbPct: 0 })), 'precipProbPct'), true)
 })
+
+test('layer status: the best of its sources; an estimate is never shown as live', () => {
+  const source = (layer, status, over) => ({ layer, status, ...over })
+  assert.deepEqual(layerStatuses({
+    a: source('traffic', 'live', { estimated: true }), b: source('traffic', 'disabled'),
+    c: source('weather', 'down'), d: source('weather', 'live'),
+    e: source('news', 'waiting'), f: source('news', 'down'),
+    g: source('simulated', 'live', { simulated: true }), h: source('alerts', 'disabled'),
+  }), { traffic: 'estimate', weather: 'live', news: 'waiting', simulated: 'mock' })
+})
