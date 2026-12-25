@@ -39,9 +39,11 @@
 .dt .mb-globe { inset: 0; top: 0; height: 100%; isolation: isolate; }
 .dt .mb-globe-ghost { width: min(84vh, 60vw); }
 .dt-vignette { position: absolute; inset: 0; z-index: 2000; /* over the globe's own labels, under its buttons */ pointer-events: none; background: linear-gradient(90deg, rgba(4, 6, 14, .74), transparent 30% 68%, rgba(4, 6, 14, .6)), linear-gradient(0deg, rgba(4, 6, 14, .7), transparent 30%); transition: opacity .8s; }
-.dt .mb-globe .gv-toggle, .dt .mb-globe .gv-tile-credit, .dt .mb-reticle { z-index: 2001; }
+.dt .mb-globe .gv-toggle, .dt .mb-globe .gv-zoom, .dt .mb-globe .gv-tile-credit, .dt .mb-reticle { z-index: 2001; }
 .dt .mb-globe .gv-toggle { top: auto; right: auto; left: calc(var(--edge) + var(--dt-left) + 18px); bottom: 28px; flex-direction: row; }
 .dt .mb-globe .gv-toggle button { cursor: pointer; }
+.dt .mb-globe .gv-zoom { top: auto; right: auto; left: calc(var(--edge) + var(--dt-left) + 18px); bottom: 84px; }
+.dt .mb-globe .gv-zoom button:hover { background: rgba(255, 255, 255, .16); }
 .dt .mb-globe .gv-tile-credit { top: auto; right: auto; left: calc(var(--edge) + var(--dt-left) + 20px); bottom: 8px; writing-mode: horizontal-tb; }
 .dt .mb-reticle { width: 96px; height: 96px; margin: -48px; animation-delay: 1s; }
 
@@ -118,7 +120,7 @@
 .dt[data-cinema='true'] .dt-left { opacity: 0; transform: translateX(-60px); }
 .dt[data-cinema='true'] .dt-right { opacity: 0; transform: translateX(60px); }
 .dt[data-cinema='true'] .dt-vignette { background: linear-gradient(0deg, rgba(4, 6, 14, .92), transparent 46%); }
-.dt[data-cinema='true'] .gv-toggle { opacity: 0; visibility: hidden; }
+.dt[data-cinema='true'] :is(.gv-toggle, .gv-zoom) { opacity: 0; visibility: hidden; }
 .dt[data-cinema='true'] .mb-globe .gv-tile-credit { left: auto; right: 5vw; bottom: 14px; }
 .dt[data-cinema='true'] .mb-reticle { width: 150px; height: 150px; margin: -75px; }
 .dt-now[data-cinema='true'] { left: 5vw; right: 5vw; bottom: 7vh; flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 60px; text-align: left; }
@@ -263,6 +265,7 @@
   .dt-search span, .dt-search kbd { display: none; }
   .dt-search { padding: 0 13px; }
   .dt .mb-globe .gv-toggle { bottom: 88px; }
+  .dt .mb-globe .gv-zoom { bottom: 144px; }
   .dt-figures { gap: 18px; }
   .dt-places button:not(.mb-glassbtn) { height: 40px; padding: 0 13px; font-size: 13.5px; }
   .dt-places, .dt-places > div { gap: 6px; }

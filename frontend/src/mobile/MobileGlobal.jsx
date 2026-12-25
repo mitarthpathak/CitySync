@@ -35,7 +35,7 @@ export default function MobileGlobal({ active, feed, focus, onFlyTo, onFocusEven
   return (
     <div className="mb-space">
       <Starfield active={active} />
-      <div className="mb-globe" data-snap={snap} onPointerDown={touchGlobe}>
+      <div className="mb-globe" data-snap={snap} style={{ '--peek': `${PEEK_PX}px` }} onPointerDown={touchGlobe}>
         <i className="mb-globe-ghost" aria-hidden="true" />
         <Suspense fallback={null}>
           <GlobeView

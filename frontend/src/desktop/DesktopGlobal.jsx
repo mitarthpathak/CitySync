@@ -151,7 +151,7 @@ export default function DesktopGlobal({ active, feed, focus, cinema, keysOff, on
   return (
     <div className="mb-space dt-space" data-idle={idle}>
       <Starfield active={active} />
-      <div className="mb-globe" data-snap="peek" onPointerDown={release} onWheel={() => setReleased(tour.current?.id ?? null)}>
+      <div className="mb-globe" data-snap="peek" onPointerDown={release} onWheel={release}>
         <i className="mb-globe-ghost" aria-hidden="true" />
         <Suspense fallback={null}>
           <GlobeView

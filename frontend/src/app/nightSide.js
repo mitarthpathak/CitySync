@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { subsolarPoint } from '../lib/sky.js'
+import { smoothstep } from '../lib/tiles.js'
 
 const VERTEX = /* glsl */`
 varying vec2 vUv;
@@ -57,9 +58,13 @@ export function createNightSide({ radius, toWorld, texture }) {
   return {
     mesh,
     follow,
-    /** Close up the photo of the lights is coarse and the map matters more, so the night thins out. */
+    /**
+     * Closer in, the photo of the lights is coarse and the map matters more, so the night thins out. Near the
+     * ground it is gone: whoever looks for a street at midnight wants to see the street.
+     */
     setView({ altitude, visible }) {
-      mesh.visible = visible
+      const presence = smoothstep(0.1, 0.45, altitude)
+      mesh.visible = visible && presence > 0
       if (!visible) return
       if (!lights) {
         lights = new THREE.TextureLoader().load(texture)
@@ -67,8 +72,8 @@ export function createNightSide({ radius, toWorld, texture }) {
         uniforms.lights.value = lights
       }
       const far = Math.min(1, Math.max(0, (altitude - 0.25) / 1.1))
-      uniforms.shade.value = 0.9 * (0.55 + 0.45 * far)
-      uniforms.glow.value = 0.35 + 0.65 * far
+      uniforms.shade.value = 0.9 * (0.55 + 0.45 * far) * presence
+      uniforms.glow.value = (0.35 + 0.65 * far) * presence
     },
     dispose() {
       mesh.removeFromParent()
