@@ -53,18 +53,26 @@
 .mb-stars { position: absolute; inset: 0; width: 100%; height: 100%; }
 .mb-globe { position: absolute; left: 0; right: 0; top: -11svh; height: 100svh; transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
 .mb-globe[data-snap='half'], .mb-globe[data-snap='full'] { transform: translateY(-13svh); }
-.mb-globe .gv-toggle, .mb-globe .gv-tile-credit { transition: opacity .25s, visibility .25s; }
-.mb-globe:not([data-snap='peek']) .gv-toggle { opacity: 0; visibility: hidden; }
+.mb-globe .gv-toggle, .mb-globe .gv-zoom { transition: opacity .25s, visibility .25s; }
+.mb-globe:not([data-snap='peek']) :is(.gv-toggle, .gv-zoom) { opacity: 0; visibility: hidden; }
+/* Down among the streets the map is what counts: the title goes, and the bar above it gets some shade to stand on. */
+.mb:not(.dt) .mb-globe::after { content: ''; position: absolute; top: 11svh; left: 0; right: 0; height: 130px; background: linear-gradient(rgba(4, 6, 14, .62), transparent); opacity: 0; transition: opacity .35s; pointer-events: none; }
+.mb:not(.dt) .mb-globe:has(.gv-root[data-close='true'])::after { opacity: 1; }
+.mb-space:has(.gv-root[data-close='true']) .mb-title { opacity: 0; transform: translateY(-14px); }
 /* A dim planet holds the place while the real one downloads behind it. */
 .mb-globe-ghost { position: absolute; left: 50%; top: 50%; width: min(92vw, 420px); aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); background: radial-gradient(circle at 38% 30%, #24407c, #0c1738 62%, #070c1e); box-shadow: 0 0 70px rgba(84, 142, 255, .34); animation: mb-breathe 2.6s ease-in-out infinite; }
 .mb-globe:has(.gv-root canvas) .mb-globe-ghost { display: none; }
 .mb-globe .gv-root { position: relative; min-height: 0; font-family: var(--mb-font); }
 .mb-globe .gv-status, .mb-globe .gv-coords { display: none; }
-.mb-globe .gv-toggle { top: calc(11svh + var(--mb-top) + 58px); right: 14px; flex-direction: column; padding: 4px; border-radius: 999px; border-color: rgba(255, 255, 255, .16); background: rgba(14, 17, 27, .6); }
-.mb-globe .gv-toggle button { justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 0; gap: 0; color: rgba(255, 255, 255, .75); }
-.mb-globe .gv-toggle button svg { display: block; width: 16px; height: 16px; }
+.mb-globe .gv-toggle, .mb-globe .gv-zoom { right: 14px; flex-direction: column; padding: 4px; border-radius: 999px; border-color: rgba(255, 255, 255, .16); background: rgba(14, 17, 27, .6); }
+.mb-globe .gv-toggle { top: calc(11svh + var(--mb-top) + 58px); }
+.mb-globe .gv-zoom { top: calc(11svh + var(--mb-top) + 154px); }
+/* A phone zooms with two fingers or a double tap; the one button left is the way back out. */
+.mb:not(.dt) .gv-zoom-step, .mb:not(.dt) .gv-root[data-close='false'] .gv-zoom { display: none; }
+.mb-globe .gv-toggle button, .mb-globe .gv-zoom button { justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 0; gap: 0; color: rgba(255, 255, 255, .75); }
+.mb-globe .gv-toggle button svg, .mb-globe .gv-zoom button svg { display: block; width: 16px; height: 16px; }
 .mb-globe .gv-toggle button.is-active { background: #fff; color: #10131d; }
-.mb-globe .gv-tile-credit { top: calc(11svh + var(--mb-top) + 150px); right: 14px; bottom: auto; padding: 0; border: 0; background: none; color: rgba(255, 255, 255, .55); writing-mode: vertical-rl; }
+.mb-globe .gv-tile-credit { left: 10px; right: auto; bottom: calc(var(--peek) - 11svh + 8px); max-width: calc(100% - 20px); padding: 3px 9px; border-color: transparent; border-radius: 10px; background: rgba(14, 17, 27, .6); color: rgba(255, 255, 255, .85); }
 .mb-globe .gv-cluster-count { border-color: rgba(255, 255, 255, .3); background: rgba(14, 17, 27, .78); color: #fff; }
 .mb-reticle { position: absolute; left: 50%; top: 50%; width: 74px; height: 74px; margin: -37px; border-radius: 50%; pointer-events: none; border: 1.5px solid var(--sev); box-shadow: 0 0 24px color-mix(in srgb, var(--sev) 60%, transparent), inset 0 0 18px color-mix(in srgb, var(--sev) 40%, transparent); animation: mb-lock .7s .55s cubic-bezier(.2, .9, .3, 1.1) both; }
 .mb-reticle::before, .mb-reticle::after { content: ''; position: absolute; inset: -11px; border-radius: 50%; border: 1.5px solid transparent; border-top-color: #fff; border-bottom-color: #fff; opacity: .85; animation: mb-spin 7s linear infinite; }

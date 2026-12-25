@@ -7,6 +7,8 @@ import { formatAgo } from '../lib/time.js'
 import { tick } from '../lib/haptics.js'
 import { STOP_MS, useTour } from '../scene/useTour.js'
 
+const INPUT_MS = 200 // scrolling that starts this soon after a touch, wheel or key was meant by the visitor
+
 /**
  * Swipeable cards of what matters most right now. Settling on a card turns the globe to it, and the
  * tour does the same by itself. Returns the two pieces of UI, because the play button lives in the
@@ -22,13 +24,18 @@ export function useEventDeck({ events, active, focus, onFlyTo }) {
 
   const { current, index, touring, visit, stop, toggle } = useTour({ events, active, focus, onFlyTo, onMoved: scrollTo })
 
-  // Settled on another card (by finger or by the tour's own scrolling, which is already there).
+  // Settled on another card. Only scrolling by the visitor counts. When the list changes, the browser shifts the
+  // row by itself to keep its place, and that must not carry the globe away from what someone is looking at.
   const settleTimer = useRef(0)
+  const hand = useRef({ down: false, at: -Infinity, swiping: false })
+  const touched = (down) => { hand.current.down = down; hand.current.at = performance.now() }
   const onScroll = () => {
+    if (hand.current.down || performance.now() - hand.current.at < INPUT_MS) hand.current.swiping = true
     clearTimeout(settleTimer.current)
     settleTimer.current = setTimeout(() => {
       const track = trackRef.current
-      if (!track) return
+      if (!track || !hand.current.swiping) return
+      hand.current.swiping = false
       const middle = track.scrollLeft + track.clientWidth / 2
       const cards = [...track.children]
       const nearest = cards.reduce((best, card, i) => (Math.abs(card.offsetLeft + card.clientWidth / 2 - middle) < Math.abs(cards[best].offsetLeft + cards[best].clientWidth / 2 - middle) ? i : best), 0)
@@ -48,13 +55,22 @@ export function useEventDeck({ events, active, focus, onFlyTo }) {
       {events.map((e, i) => <i key={e.id} data-state={i < index ? 'done' : i === index ? (touring ? 'run' : 'done') : undefined} style={{ '--stop': `${STOP_MS}ms` }} />)}
     </div>
   )
-  return { trackRef, onScroll, current, touring, stop, button, progress }
+  const row = {
+    ref: trackRef,
+    onScroll,
+    onTouchStart: () => { stop(); touched(true) },
+    onTouchEnd: () => touched(false),
+    onTouchCancel: () => touched(false),
+    onWheel: () => touched(false),
+    onKeyDown: () => touched(false),
+  }
+  return { row, current, touring, stop, button, progress }
 }
 
 export default function EventDeck({ deck, events, loading, onSelectEvent }) {
   if (events.length === 0) return <p className="mb-deck-empty">{loading ? <Waiting>Listening to the world…</Waiting> : 'Nothing matches these filters right now.'}</p>
   return (
-    <div className="mb-deck" ref={deck.trackRef} onScroll={deck.onScroll} onTouchStart={deck.stop}>
+    <div className="mb-deck" {...deck.row}>
       {events.map((e) => {
         const layer = LAYER_BY_ID[layerOf(e)]
         const badge = TAGS[tagOf(e)].badge

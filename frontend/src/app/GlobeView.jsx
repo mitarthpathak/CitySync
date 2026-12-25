@@ -1,13 +1,16 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Globe from 'react-globe.gl'
 import * as THREE from 'three'
-import { Map as MapIcon, Satellite } from 'lucide-react'
+import { Earth, Map as MapIcon, Minus, Plus, Satellite } from 'lucide-react'
 import { colorOf, nameOf } from '../lib/severity.js'
 import { formatAgo } from '../lib/time.js'
 import { useElementSize } from '../lib/useElementSize.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
 import { TAGS, layerLabel, layerOf, tagOf } from '../lib/layers.js'
+import { directionOf, smoothstep } from '../lib/tiles.js'
 import { Waiting } from './Connection.jsx'
+import { createGlobeCamera } from './globeCamera.js'
+import { createGlobeTiles } from './globeTiles.js'
 import { createNightSide } from './nightSide.js'
 import { useTheme } from './useTheme.js'
 import './GlobeView.css'
@@ -41,29 +44,34 @@ import './GlobeView.css'
 const MAX_POINTS = 600 // three.js cost grows with meshes; keep the most severe / newest (before clustering)
 const MAX_RINGS = 30 // animated rings cap; eligibility + priority in ringSpecOf below
 
-// Local copies (served from /public/textures), so the globe is there even when the tile servers are not.
+// The surface is made of map tiles (globeTiles.js). These pictures, served by ourselves, lie underneath: `under`
+// shows where tiles are still on their way, so it is light and has the map's colours; `alone` is used while no
+// tile server answers.
 // `night`: only the satellite photo gets the real day and night; the street map is lit evenly (setLight).
 const texture = (file) => `${import.meta.env.BASE_URL}textures/${file}`
 const MODES = {
-  normal: { label: 'Normal', Icon: MapIcon, globeImageUrl: texture('earth-day.jpg'), bumpImageUrl: texture('earth-topology.png') },
-  satellite: { label: 'Satellite', Icon: Satellite, globeImageUrl: texture('earth-blue-marble.jpg'), bumpImageUrl: texture('earth-topology.png'), night: true },
+  normal: { label: 'Normal', Icon: MapIcon, under: texture('earth-plain.webp'), alone: texture('earth-day.jpg') },
+  satellite: { label: 'Satellite', Icon: Satellite, under: texture('earth-blue-marble-small.jpg'), alone: texture('earth-blue-marble.jpg'), night: true },
 }
+const RELIEF = texture('earth-topology.png')
 const hasNight = (mode) => Boolean(MODES[mode].night)
 
+const DIM = new THREE.Color(0xcccccc)
+const WHITE = new THREE.Color(0xffffff)
 /**
  * The library lights the globe from above the north pole, which leaves the southern half in shade.
- * Over the photo that passes for dusk. Over the street map it looks like night in the wrong place,
- * so there the light comes from everywhere and the map keeps its own colours.
+ * Over the photo that passes for dusk. Over the street map it looks like night in the wrong place, and close
+ * up it only dims the ground: there the light comes from everywhere and the map keeps its own colours.
  */
-function setLight(globe, mode) {
+function setLight(globe, mode, altitude) {
   const [ambient, overhead] = globe.lights()
   if (!ambient || !overhead) return
-  ambient.color.set(hasNight(mode) ? 0xcccccc : 0xffffff)
-  overhead.intensity = hasNight(mode) ? 0.6 * Math.PI : 0
+  const shade = hasNight(mode) ? smoothstep(0.2, 1, altitude) : 0
+  ambient.color.lerpColors(WHITE, DIM, shade)
+  overhead.intensity = 0.6 * Math.PI * shade
 }
 const NIGHT_TEXTURE = { large: texture('city-lights.webp'), small: texture('city-lights-small.webp') }
 const NIGHT_FOLLOW_MS = 60_000 // the day/night line moves a quarter of a degree a minute
-const BACKDROP_RADIUS = 0.997 // of the globe: clear of the tiles, whose flat facets dip 0.1% below the true sphere
 const ARRIVE = { altitude: 5.5, turn: 95, ms: 2600 } // the opening shot: from further out and round the side
 const MODE_KEY = 'cp.globeMode'
 
@@ -81,62 +89,13 @@ const RENDERER_CONFIG = { antialias: true, alpha: true, powerPreference: 'high-p
 const NO_RINGS = []
 const NO_EVENTS = []
 
-// ---- tiled surface imagery (Google-Earth-style progressive detail) --------------
-//
-// react-globe.gl's tile engine (globeTileEngineUrl) requests standard {z}/{x}/{y} slippy-map
-// tiles for only the visible region, sharpening as the camera zooms in — instead of one
-// globeImageUrl JPEG stretched over the whole sphere, which is what goes blurry on zoom.
-//
-// MAX_TILE_LEVEL is the single knob for "how much detail": raise it (max ~8) for a bit more
-// sharpness, lower it (min ~6) to fetch fewer tiles on a slow connection. 7 is deliberately
-// where this sits: three-globe's own tile engine (three-slippy-map-globe) switches from
-// "render every tile at this level unconditionally" to frustum-culled fetching above level 6,
-// and stops building a per-level spatial lookup octree above level 7 (generating tiles
-// on-the-fly instead). Level 7 is the last level inside both of those fast paths — enough to
-// make a zoomed-in country/region look genuinely sharper than the single stretched texture,
-// without stepping into the library's slower path or ever requesting city-street-level tiles.
-const MAX_TILE_LEVEL = 7
+// ---- how close, how far (globe radii above the ground) ---------------------------
 
-// Keyless, no-API-key tile sources only.
-//   - Normal: standard OpenStreetMap tiles. (CartoDB's anonymous basemaps — including the
-//     Voyager style that would otherwise be the natural pick here — now render an
-//     "API KEY REQUIRED" watermark instead of a map; confirmed while building this, the same
-//     issue hit earlier on the Local view's Leaflet map. OSM's own tiles are the safe fallback.)
-//   - Satellite: Esri World Imagery. Esri's tile path is z/y/x, not the usual z/x/y — get the
-//     order wrong and every tile lands in the wrong place.
-const TILE_SUBDOMAINS = ['a', 'b', 'c']
-const TILE_URL = {
-  normal: (x, y, level) => `https://${TILE_SUBDOMAINS[(x + y) % TILE_SUBDOMAINS.length]}.tile.openstreetmap.org/${level}/${x}/${y}.png`,
-  satellite: (x, y, level) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${level}/${y}/${x}`,
-}
-const TILE_ATTRIBUTION = {
-  normal: '© OpenStreetMap contributors',
-  satellite: 'Tiles © Esri',
-}
-// One low-zoom tile per mode: used to probe reachability before switching that mode over to
-// tiles, and — as a happy side effect — to warm the browser's HTTP cache for that exact URL,
-// so the real switch-over moments later resolves instantly instead of re-fetching from cold.
-const PROBE_TILE_URL = { normal: TILE_URL.normal(0, 0, 0), satellite: TILE_URL.satellite(0, 0, 0) }
-const PROBE_TIMEOUT_MS = 5000
-
-/** Resolves true/false; never rejects. Mirrors how three.js's own TextureLoader loads an
- *  image (a plain <img>, not fetch()), so it reflects what the real tile load will do,
- *  including for cross-origin tile servers that don't send CORS headers for fetch(). */
-function probeTile(url, timeoutMs = PROBE_TIMEOUT_MS) {
-  return new Promise((resolve) => {
-    const img = new Image()
-    const done = (ok) => {
-      img.onload = null
-      img.onerror = null
-      clearTimeout(timer)
-      resolve(ok)
-    }
-    const timer = setTimeout(() => done(false), timeoutMs)
-    img.onload = () => done(true)
-    img.onerror = () => done(false)
-    img.src = url
-  })
-}
+const FURTHEST = 3.5
+const CLOSEST = 0.00003 // about 190 m. Usually the camera stops earlier, where the last real picture ends (globeTiles.js)
+const CLOSE_UP = 0.3 // below this the view is a map, not a globe: no ripples, and a button leads back out
+const NAMES = { from: 0.26, to: 0.16 } // place names over the satellite photo fade in on the way down
+const ZOOM_STEP = 0.4 // the + button brings the ground this much closer
 
 // ---- event visuals: one distinct look per layer ------------------------------------
 //
@@ -161,14 +120,16 @@ function probeTile(url, timeoutMs = PROBE_TIMEOUT_MS) {
 // RINGS are deliberately subtle: faint, slow, small, and only for official alerts and M4.5+
 // earthquakes (one per spot, capped at MAX_RINGS = 30). Their radius is scaled by the camera
 // altitude so a ripple stays the same small size on screen instead of flooding the view when
-// zoomed in. prefers-reduced-motion: no rings, no breathing, no auto-rotate, instant camera moves.
-const DOT_ALTITUDE = 0.0025 // just off the surface, avoids z-fighting with the globe/tile mesh
+// zoomed in; close up there are none. prefers-reduced-motion: no rings, no breathing, no auto-rotate,
+// instant camera moves.
+const DOT_ALTITUDE = 0.0025 // just off the surface
+const RING_ALTITUDE = 0.004 // over the dot. Any higher and it slides off its place as the camera comes closer
+const DOT_GROWS_TO = 0.6 // markers get larger down to this altitude and keep that size on screen from there
 const SELECTED_SCALE_MULT = 1.35
 const SELECTED_COLOR = '#ffcf70' // a warm highlight, not pure white — avoids a blown-out "sun"
 const BREATHE_AQ = { amount: 0.3, periodMs: 5200 }
 const BREATHE_SELECTED = { min: 0.6, max: 1, periodMs: 1100 }
 
-const pointAltitude = (e) => 0.006 + (Math.min(e.severity, 5) - 1) * 0.014
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n))
 const magnitudeOf = (e) => (typeof e.raw?.magnitude === 'number' ? e.raw.magnitude : null)
 
@@ -235,12 +196,14 @@ function ringSpecOf(d) {
 
 // Keep a ripple the same size on screen at any zoom: radius (and speed, so the pulse keeps its
 // duration) scale with camera altitude relative to the home view.
-const ringZoomScale = (altitude) => clamp(altitude / HOME_ALTITUDE, 0.08, 1.2)
+const ringZoomScale = (altitude) => Math.min(1.2, altitude / HOME_ALTITUDE)
 
-function polarToVector3(lat, lng, radius) {
-  const phi = ((90 - lat) * Math.PI) / 180
-  const theta = ((90 - lng) * Math.PI) / 180
-  return new THREE.Vector3(radius * Math.sin(phi) * Math.cos(theta), radius * Math.cos(phi), radius * Math.sin(phi) * Math.sin(theta))
+/** Marker size and height above the ground for this camera altitude; `spot` was set by customThreeObjectUpdate. */
+function placeMarker(sprite, altitude, radius) {
+  const near = Math.min(1, altitude / DOT_GROWS_TO)
+  const { x, y, z, size } = sprite.userData.spot
+  sprite.position.set(x, y, z).multiplyScalar(radius * (1 + DOT_ALTITUDE * near * near))
+  sprite.scale.setScalar(size * near)
 }
 
 // ---- textures: white shapes drawn once on a canvas, tinted per material ------------------
@@ -511,6 +474,8 @@ const Unavailable = () => (
   </div>
 )
 
+const Credit = ({ text, href }) => (href ? <a href={href} target="_blank" rel="noopener">{text}</a> : text)
+
 // ---- component -------------------------------------------------------------
 
 export default function GlobeView({ onSelectEvent, theme, active = true, events: incoming = NO_EVENTS, totalCount, loading = false, error = null, lastUpdated = null, focus = null, homeAltitude = HOME_ALTITUDE, focusAltitude = 0.6, defaultMode = 'normal' }) {
@@ -527,6 +492,9 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
   const [webgl] = useState(hasWebGL)
   const [selectedId, setSelectedId] = useState(null)
   const [cellDeg, setCellDeg] = useState(clusterCellDeg(HOME_ALTITUDE))
+  const [closeUp, setCloseUp] = useState(false)
+  // The map service behind each style: missing until we know, null while none answers.
+  const [sources, setSources] = useState({})
 
   // Data comes from the world view (already validated + layer-filtered); GlobeView's own
   // identity-preserving merge (see mergeEvents above) means a poll or a layer toggle only
@@ -548,7 +516,7 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
   // (and its pulse phase) across polls.
   const ringCache = useRef(new WeakMap())
   const rings = useMemo(() => {
-    if (reduced) return NO_RINGS
+    if (reduced || closeUp) return NO_RINGS
     const candidates = []
     for (const d of items) {
       if (d.isCluster) continue
@@ -566,7 +534,7 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
       .sort((a, b) => a.spec.priority - b.spec.priority || b.severity - a.severity)
       .filter((r) => { const k = `${r.lat.toFixed(1)},${r.lng.toFixed(1)}`; if (taken.has(k)) return false; taken.add(k); return true })
       .slice(0, MAX_RINGS)
-  }, [items, reduced])
+  }, [items, reduced, closeUp])
 
   // customThreeObjectUpdate reads selection from a ref, but react-globe.gl only re-digests a
   // layer when customLayerData's own reference changes — this shallow copy forces that re-digest
@@ -584,14 +552,20 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
   // ---- sprites: shared materials, created lazily once per mount ------------------
   const materials = useMemo(createMaterialCache, [])
 
-  const customThreeObject = useCallback((d) => new THREE.Sprite(materials.get(lookOf(d), false)), [materials])
+  const altitudeRef = useRef(homeAltitude) // of the camera, right now
+  const sprites = useRef(new Set())
+  const customThreeObject = useCallback((d) => {
+    const sprite = new THREE.Sprite(materials.get(lookOf(d), false))
+    sprites.current.add(sprite)
+    return sprite
+  }, [materials])
   const customThreeObjectUpdate = useCallback(
     (sprite, d, globeRadius) => {
-      sprite.position.copy(polarToVector3(d.lat, d.lng, globeRadius * (1 + DOT_ALTITUDE)))
       const isSelected = !d.isCluster && d.id === selectedIdRef.current
       const look = lookOf(d)
       sprite.material = materials.get(look, isSelected)
-      sprite.scale.setScalar(look.scale * (isSelected ? SELECTED_SCALE_MULT : 1))
+      sprite.userData.spot = { ...directionOf(d.lat, d.lng), size: look.scale * (isSelected ? SELECTED_SCALE_MULT : 1) }
+      placeMarker(sprite, altitudeRef.current, globeRadius)
     },
     [materials],
   )
@@ -635,108 +609,97 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     return () => cancelAnimationFrame(raf)
   }, [materials, reduced, active])
 
-  // ---- tiled imagery: probe once per mode, then switch that mode over to tiles ---
-  const [tileAvailable, setTileAvailable] = useState({ normal: null, satellite: null })
-  const probedModesRef = useRef(new Set())
-  useEffect(() => {
-    if (probedModesRef.current.has(mode)) return
-    probedModesRef.current.add(mode)
-    probeTile(PROBE_TILE_URL[mode]).then((ok) => {
-      if (!ok) console.warn(`[GlobeView] tile imagery unreachable for "${mode}" mode — staying on the static texture.`)
-      setTileAvailable((prev) => ({ ...prev, [mode]: ok }))
-    })
-  }, [mode])
-  const useTiles = tileAvailable[mode] === true
-  // The old style's tiles have to go BEFORE the engine hears the new address. It only looks for missing
-  // tiles at that moment and when the camera moves, so emptied afterwards the globe would stay blank.
-  const switchMode = (next) => {
-    if (next === mode) return
-    globeRef.current?.globeTileEngineClearCache?.()
-    setMode(next)
-  }
-  // The plain globe's material, shared with the backdrop under the tiles (handleReady).
-  const surface = useMemo(() => new THREE.MeshPhongMaterial({ color: 0x000000 }), [])
-
-  // ---- auto-rotate: spins once on load, stops for good the moment the user touches the globe --
-  const threeRef = useRef(null) // what we need to free on unmount
-  const nightRef = useRef(null)
-  const backdropRef = useRef(null)
+  // ---- the parts of the globe we add ourselves: { renderer, radius, view, tiles, night } ---------
+  const threeRef = useRef(null)
   const modeRef = useRef(mode)
+  const homeRef = useRef(homeAltitude) // the height that shows the whole globe on this screen
   useEffect(() => {
     modeRef.current = mode
     const globe = globeRef.current
-    if (!globe || !nightRef.current) return // handleReady does it for the first one
-    setLight(globe, mode)
-    nightRef.current.setView({ altitude: globe.pointOfView().altitude, visible: hasNight(mode) })
+    const three = threeRef.current
+    if (!globe || !three) return // handleReady does it for the first one
+    three.tiles.setMode(mode)
+    three.night.setView({ altitude: altitudeRef.current, visible: hasNight(mode) })
+    setLight(globe, mode, altitudeRef.current)
   }, [mode])
   useEffect(() => {
     if (!active) return undefined
-    nightRef.current?.follow()
-    const timer = setInterval(() => nightRef.current?.follow(), NIGHT_FOLLOW_MS)
+    threeRef.current?.night.follow()
+    const timer = setInterval(() => threeRef.current?.night.follow(), NIGHT_FOLLOW_MS)
     return () => clearInterval(timer)
   }, [active])
-  const detachControls = useRef(() => {})
 
   const handleReady = useCallback(() => {
     const globe = globeRef.current
     if (!globe) return
+    const scene = globe.scene()
+    const camera = globe.camera()
     const controls = globe.controls()
     const renderer = globe.renderer()
+    const radius = globe.getGlobeRadius()
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-
-    controls.autoRotate = !reducedRef.current
-    controls.autoRotateSpeed = AUTO_ROTATE_SPEED
-    controls.enablePan = false
-    // Don't let the user zoom in past the point the capped tile level still looks acceptable —
-    // beyond it the tiles just get magnified (blurry again) rather than sharper.
-    const tileFloorAltitude = 8 / 2 ** MAX_TILE_LEVEL // matches three-slippy-map-globe's own level thresholds
-    controls.minDistance = globe.getGlobeRadius() * (1 + tileFloorAltitude)
-    controls.maxDistance = 450
-
-    // Dragging/zooming stops the initial spin permanently — it never resumes on its own.
-    const onStart = () => { controls.autoRotate = false }
-    controls.addEventListener('start', onStart)
-    detachControls.current = () => controls.removeEventListener('start', onStart)
 
     // portrait panels are narrower than tall: pull the camera back so the globe is not cropped
     const { width, height } = sizeRef.current
     const aspect = width && height ? width / height : 1
     const altitude = aspect >= 1 ? homeAltitude : homeAltitude / aspect ** 0.85
+    homeRef.current = altitude
+    altitudeRef.current = altitude
+
+    const tiles = createGlobeTiles({
+      scene, renderer, radius,
+      reduced: reducedRef.current,
+      onSource: (style, source) => setSources((before) => ({ ...before, [style]: source })),
+    })
+    tiles.setMode(modeRef.current)
+    // Once per frame, just before drawing: the tiles follow the camera, whatever moved it.
+    scene.onBeforeRender = () => tiles.update(camera, { ...sizeRef.current, names: 1 - smoothstep(NAMES.to, NAMES.from, altitudeRef.current) })
+
+    const lowest = () => {
+      const { lat, lng } = globe.pointOfView()
+      return Math.max(CLOSEST, tiles.floor(lat, lng, sizeRef.current.height, camera.fov))
+    }
+    const view = createGlobeCamera({ globe, lowest, highest: FURTHEST, reduced: () => reducedRef.current })
+
+    const night = createNightSide({ radius, toWorld: (lat, lng) => globe.getCoords(lat, lng), texture: NIGHT_TEXTURE[width > 820 ? 'large' : 'small'] })
+    scene.add(night.mesh)
+    night.setView({ altitude, visible: hasNight(modeRef.current) })
+    setLight(globe, modeRef.current, altitude)
+    setCellDeg(clusterCellDeg(altitude))
+    zoomRef.current = ringZoomScale(altitude)
+    threeRef.current = { renderer, radius, view, tiles, night }
+
+    // One slow spin at the start. Dragging, zooming or clicking ends it for good (globeCamera.js, flyTo).
+    controls.autoRotate = !reducedRef.current
+    controls.autoRotateSpeed = AUTO_ROTATE_SPEED
     if (reducedRef.current) globe.pointOfView({ ...HOME_VIEW, altitude }, 0)
     else {
       globe.pointOfView({ lat: 8, lng: HOME_VIEW.lng - ARRIVE.turn, altitude: ARRIVE.altitude }, 0)
       globe.pointOfView({ ...HOME_VIEW, altitude }, ARRIVE.ms)
     }
-    // The same map as one picture, just under the tiles: a tile that is still on its way, or never
-    // comes, shows that instead of a black hole.
-    const backdrop = new THREE.Mesh(new THREE.SphereGeometry(globe.getGlobeRadius() * BACKDROP_RADIUS, 90, 45), surface)
-    backdrop.rotation.y = -Math.PI / 2 // three-globe turns its own sphere the same way
-    backdrop.renderOrder = -1 // before the tiles: those of a lower zoom level do not write depth
-    backdrop.raycast = () => {}
-    globe.scene().add(backdrop)
-    backdropRef.current = backdrop
-
-    const night = createNightSide({ radius: globe.getGlobeRadius(), toWorld: (lat, lng) => globe.getCoords(lat, lng), texture: NIGHT_TEXTURE[width > 820 ? 'large' : 'small'] })
-    globe.scene().add(night.mesh)
-    nightRef.current = night
-    setLight(globe, modeRef.current)
-    night.setView({ altitude, visible: hasNight(modeRef.current) })
-    setCellDeg(clusterCellDeg(altitude))
-    zoomRef.current = ringZoomScale(altitude)
-    threeRef.current = { renderer }
     if (!active) globe.pauseAnimation?.() // AppShell may mount this while the Local view is showing
-  }, [active, homeAltitude, surface])
+  }, [active, homeAltitude])
 
   // Live camera position, written straight to the DOM: onZoom fires every frame.
   const coordsRef = useRef(null)
 
-  // Re-cluster only when the zoom crosses a level boundary (onZoom fires every frame).
+  // Everything that depends on how high the camera is. React only hears of it when a boundary is crossed.
   const handleZoom = useCallback(({ lat, lng, altitude }) => {
     if (!Number.isFinite(altitude)) return
+    altitudeRef.current = altitude
     if (coordsRef.current) coordsRef.current.textContent = `${Math.abs(lat).toFixed(0)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lng).toFixed(0)}°${lng < 0 ? 'W' : 'E'}`
     setCellDeg(clusterCellDeg(altitude))
-    nightRef.current?.setView({ altitude, visible: hasNight(modeRef.current) })
+    setCloseUp(altitude < CLOSE_UP)
     zoomRef.current = ringZoomScale(altitude) // read by the ring accessors at each new pulse
+    const three = threeRef.current
+    if (!three) return
+    three.view.settle(altitude)
+    three.night.setView({ altitude, visible: hasNight(modeRef.current) })
+    setLight(globeRef.current, modeRef.current, altitude)
+    for (const sprite of sprites.current) {
+      if (sprite.parent) placeMarker(sprite, altitude, three.radius)
+      else sprites.current.delete(sprite) // its event is gone
+    }
   }, [])
 
   // reduced-motion can change while the page is open
@@ -758,11 +721,18 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     const globe = globeRef.current
     if (!globe) return
     globe.controls().autoRotate = false // any camera move by the user stops the spin for good
-    // A hop next door is quick; crossing an ocean takes its time.
+    // A hop next door is quick; crossing an ocean, or rising from a street into space, takes its time.
     const from = globe.pointOfView()
     const turn = Math.hypot(lat - from.lat, ((((lng - from.lng) % 360) + 540) % 360) - 180)
-    globe.pointOfView({ lat, lng, altitude }, reducedRef.current ? 0 : 800 + Math.min(turn, 180) * 6)
+    const climb = Math.abs(Math.log(altitude / from.altitude))
+    threeRef.current?.view.stop()
+    globe.pointOfView({ lat, lng, altitude }, reducedRef.current ? 0 : 800 + Math.min(turn, 180) * 6 + climb * 60)
   }, [])
+  const flyOut = () => {
+    const { lat, lng } = globeRef.current.pointOfView()
+    flyTo(lat, lng, homeRef.current)
+  }
+  const zoomBy = (factor) => threeRef.current?.view.zoomBy(factor)
 
   const handleCustomLayerClick = useCallback((d) => {
     const globe = globeRef.current
@@ -798,7 +768,7 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
 
   useEffect(() => {
     // warm the other texture so the toggle feels instant
-    const warm = () => Object.values(MODES).forEach((m) => { new Image().src = m.globeImageUrl })
+    const warm = () => Object.values(MODES).forEach((m) => { new Image().src = m.under })
     const id = window.requestIdleCallback ? window.requestIdleCallback(warm) : setTimeout(warm, 1500)
     return () => (window.cancelIdleCallback ? window.cancelIdleCallback(id) : clearTimeout(id))
   }, [])
@@ -814,14 +784,12 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     mounted.current = true
     return () => {
       mounted.current = false
-      detachControls.current()
-      const night = nightRef.current
-      const backdrop = backdropRef.current
       const three = threeRef.current
       setTimeout(() => {
         if (mounted.current || !three) return
-        night?.dispose()
-        backdrop?.geometry.dispose()
+        three.view.dispose()
+        three.tiles.dispose()
+        three.night.dispose()
         three.renderer.dispose()
         three.renderer.forceContextLoss()
         threeRef.current = null
@@ -829,14 +797,15 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     }
   }, [])
 
-  const modeConfig = MODES[mode]
+  const source = sources[mode]
+  const alone = source === null // no tile server answers: our own picture is all there is
   const atmosphere = ATMOSPHERE[mode]
   const ready = size.width > 0 && size.height > 0
   const shown = events.length
   const hidden = Number.isFinite(totalCount) ? totalCount - shown : 0
 
   return (
-    <div ref={rootRef} className="gv-root" data-theme={resolvedTheme} data-mode={mode} inert={!active}>
+    <div ref={rootRef} className="gv-root" data-theme={resolvedTheme} data-mode={mode} data-close={closeUp} inert={!active}>
       {webgl ? (
         <GlobeBoundary>
           {ready && (
@@ -845,13 +814,10 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
               width={size.width}
               height={size.height}
               rendererConfig={RENDERER_CONFIG}
-              animateIn={!reduced}
+              animateIn={false} // handleReady flies in
               backgroundColor="rgba(0,0,0,0)"
-              globeMaterial={surface}
-              globeImageUrl={modeConfig.globeImageUrl}
-              bumpImageUrl={modeConfig.bumpImageUrl}
-              globeTileEngineUrl={useTiles ? TILE_URL[mode] : null}
-              globeTileEngineMaxLevel={MAX_TILE_LEVEL}
+              globeImageUrl={alone ? MODES[mode].alone : MODES[mode].under}
+              bumpImageUrl={alone ? RELIEF : null}
               showAtmosphere
               atmosphereColor={atmosphere[resolvedTheme]}
               atmosphereAltitude={atmosphere.altitude}
@@ -866,7 +832,7 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
               ringsData={rings}
               ringLat="lat"
               ringLng="lng"
-              ringAltitude={pointAltitude}
+              ringAltitude={RING_ALTITUDE}
               ringColor={ringColor}
               ringMaxRadius={ringMaxRadius}
               ringPropagationSpeed={ringPropagationSpeed}
@@ -887,14 +853,27 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
 
       <div className="gv-toggle" role="group" aria-label="Globe style">
         {Object.entries(MODES).map(([key, { label, Icon }]) => (
-          <button key={key} type="button" className={key === mode ? 'is-active' : undefined} aria-pressed={key === mode} onClick={() => switchMode(key)}>
+          <button key={key} type="button" className={key === mode ? 'is-active' : undefined} aria-pressed={key === mode} onClick={() => setMode(key)}>
             <Icon aria-hidden="true" />
             {label}
           </button>
         ))}
       </div>
 
-      {useTiles && <p className="gv-tile-credit">{TILE_ATTRIBUTION[mode]}</p>}
+      {webgl && (
+        <div className="gv-zoom" role="group" aria-label="Zoom">
+          {closeUp && <button type="button" aria-label="Whole globe" title="Whole globe" onClick={flyOut}><Earth aria-hidden="true" /></button>}
+          <button type="button" className="gv-zoom-step" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(ZOOM_STEP)}><Plus aria-hidden="true" /></button>
+          <button type="button" className="gv-zoom-step" aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(1 / ZOOM_STEP)}><Minus aria-hidden="true" /></button>
+        </div>
+      )}
+
+      {source && (
+        <p className="gv-tile-credit">
+          <Credit {...source.credit} />
+          {closeUp && source.labelCredit && <> · <Credit {...source.labelCredit} /></>}
+        </p>
+      )}
 
       <span ref={coordsRef} className="gv-coords" aria-hidden="true" />
 

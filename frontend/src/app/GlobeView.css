@@ -1,4 +1,4 @@
-/* GlobeView: styles for the globe, its Normal/Satellite toggle, status pill and tooltip.
+/* GlobeView: styles for the globe, its Normal/Satellite toggle, zoom buttons, status pill and tooltip.
    Tokens follow the app palette; the component's `theme` prop (or the app theme) picks the set. */
 
 .gv-root {
@@ -65,6 +65,38 @@
 .gv-toggle button.is-active { background: var(--gv-fg); color: var(--gv-card); }
 .gv-toggle button:focus-visible { outline: 2px solid var(--gv-green); outline-offset: 1px; }
 .gv-toggle svg { width: 13px; height: 13px; }
+
+/* ---- zoom buttons ---------------------------------------------------------- */
+.gv-zoom {
+  position: absolute;
+  top: 60px;
+  right: 14px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--gv-line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--gv-surface) 92%, transparent);
+  backdrop-filter: blur(6px);
+}
+.gv-zoom button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--gv-muted);
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.gv-zoom button:hover { color: var(--gv-fg); }
+.gv-zoom button:focus-visible { outline: 2px solid var(--gv-green); outline-offset: 1px; }
+.gv-zoom svg { width: 15px; height: 15px; }
 
 /* ---- status pill ------------------------------------------------------------ */
 .gv-status {
@@ -138,7 +170,7 @@
   transition: opacity 0.2s;
 }
 
-/* ---- tile attribution (only shown once the tile engine is actually active) ----- */
+/* ---- who made the map (shown while its tiles are) ------------------------------- */
 .gv-tile-credit {
   position: absolute;
   right: 14px;
@@ -155,6 +187,7 @@
   color: var(--gv-muted);
   pointer-events: none;
 }
+.gv-tile-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; pointer-events: auto; }
 
 /* ---- no WebGL --------------------------------------------------------------------- */
 .gv-unavailable {
