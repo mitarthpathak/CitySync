@@ -127,8 +127,11 @@ export default function EventPanel({ event, onClose, onOpenLocal }) {
             {tagOf(event) === 'MEDIA_REPORTED' && (
               <p className="cp-panel-note">Media mentions only: news coverage placed by a place name in the headline. Not a confirmed incident.</p>
             )}
+            {tagOf(event) === 'ESTIMATED' && (
+              <p className="cp-panel-note">Worked out by a model or from typical figures, not measured.</p>
+            )}
             {tagOf(event) === 'SIMULATED' && (
-              <p className="cp-panel-note">Simulated or mock data. Not a real measurement.</p>
+              <p className="cp-panel-note">Simulated demo data. Not a real measurement.</p>
             )}
 
             {onOpenLocal && (

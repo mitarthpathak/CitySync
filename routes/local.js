@@ -20,7 +20,7 @@ router.get('/', async (req, res) => {
   const have = [weather.current, air.current].filter(Boolean).length;
   res.json(envelope({
     data,
-    source: 'CitySync fusion (Open-Meteo, official alerts, local feeds)',
+    source: 'CitySync fusion (weather, air quality, official alerts, local feeds)',
     tag: TAGS.ESTIMATED, // derived: a heuristic over real inputs, never itself a measurement
     stale: Boolean((weather.current && weather.error) || (air.current && air.error)),
     confidence: data.pending ? 0.2 : [0.3, 0.6, 0.9][have],

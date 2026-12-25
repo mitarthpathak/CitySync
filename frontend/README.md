@@ -5,7 +5,7 @@ Vite + React (plain JavaScript) app.
 | Route         | Screen                                                                 |
 | ------------- | ---------------------------------------------------------------------- |
 | `/`           | Front page: a live dotted planet, how it works, and what the trust labels mean. |
-| `/app`        | Global overview: "The world, in pulse." with the 3D globe, day and night, a tour of what matters now, filters and hotspots.             |
+| `/app`        | Global overview: "The world, in pulse." with the 3D globe (real day and night in Satellite), a tour of what matters now, filters and hotspots.             |
 | `/app/local`  | Area pulse for any place: score and why, brief, official alerts, 48 h outlook, live map, possible links, feed. |
 
 `/app` and `/app/local` are both rendered by one `AppShell`, which owns the state (place, open event, globe focus) and the dialogs, and hands them to `DesktopShell` or, up to 820px wide, `MobileShell`. Once the globe has been opened it stays mounted, paused, while My area is showing: starting three.js again is slow.
@@ -29,7 +29,7 @@ npm test           # unit tests, no network
 npm run preview    # serve the production build
 ```
 
-Both views read live events from the backend (`../server.js`, port 3000), so start that too (`npm start` in the project root). Without it, both still render and show a "reconnecting" / "offline" state rather than breaking. After `npm run build` the backend also serves this app itself on port 3000.
+Both views read live events from the backend (`../server.js`, port 3000), so start that too (`npm start` in the project root). Without it, both still render and say that the server is not answering. After `npm run build` the backend also serves this app itself on port 3000.
 
 ## The desktop layout (`src/desktop`)
 
@@ -68,9 +68,9 @@ Up to 820px wide, so upright tablets too. `useGlobalModel` and `useLocalModel` h
 
 It fills its parent, so give the parent a size.
 
-- **Day and night (`nightSide.js`):** the dark half is where it is night right now, computed from the date (`subsolarPoint` in `lib/sky.js`) and updated every minute. The city lights are taken from NASA's Black Marble composite (`public/textures/city-lights*.webp`); they show where lights normally are, not live data.
-- **Modes:** a Normal / Satellite toggle swaps `globeImageUrl` and `bumpImageUrl` between the local textures in `public/textures/` (`earth-day.jpg`, `earth-blue-marble.jpg`, `earth-topology.png`). Nothing is loaded from a CDN. The choice is remembered.
-- **Points:** coloured by severity (1 slate, 2 green, 3 amber, 4 orange, 5 red; see `src/lib/severity.js`), taller and wider as severity rises. Events at severity 4 and above also get a pulsing ring. Hovering shows title, source and a **SIMULATED** tag when `isSimulated` is true (titles are HTML-escaped, since they come from third-party feeds).
+- **Day and night (`nightSide.js`), Satellite only:** the dark half is where it is night right now, computed from the date (`subsolarPoint` in `lib/sky.js`) and updated every minute. The city lights are taken from NASA's Black Marble composite (`public/textures/city-lights*.webp`); they show where lights normally are, not live data. The Normal map is evenly lit: shading a street map only hides its labels. `night: true` in `MODES` decides which style gets it, and the photo of the lights is not downloaded until then.
+- **Modes:** a Normal / Satellite toggle swaps the map tiles (OpenStreetMap / Esri World Imagery) and the local textures in `public/textures/` (`earth-day.jpg`, `earth-blue-marble.jpg`, `earth-topology.png`). The texture sits just under the tiles, so the globe is never black while they load or when a tile server is down. The choice is remembered.
+- **Points:** coloured by severity (1 slate, 2 green, 3 amber, 4 orange, 5 red; see `src/lib/severity.js`), taller and wider as severity rises. Events at severity 4 and above also get a pulsing ring. Hovering shows title, source and, for anything that isn't live, its trust label (titles are HTML-escaped, since they come from third-party feeds).
 - **Performance:** at most 500 points (most severe, then newest) and 24 rings. Unchanged events keep their object identity between polls, so a refresh only adds or removes the meshes that really changed. The WebGL context is released on unmount.
 - **Motion:** the globe spins gently once on load; dragging, zooming, or clicking it (even the background) stops that spin for good — it never resumes on its own. With `prefers-reduced-motion` there is no auto-rotate, no rings and no fly-to animation.
 - **No WebGL:** the globe shows a short message instead of crashing the page.
@@ -103,7 +103,7 @@ A place can come from the presets (`src/config/locations.config.js`), "Use my lo
 One panel, used by both the globe and the map. `AppShell` owns the `selectedEvent` state and renders `<EventPanel event={selectedEvent} onClose={...} />` once; it renders nothing while `event` is null.
 
 - Slides in from the right on desktop, as a bottom sheet on mobile (Framer Motion; instant with `prefers-reduced-motion`).
-- Shows title, type, a severity chip (coloured via `src/lib/severity.js`), a **SIMULATED** badge when applicable, source, relative + absolute timestamp, coordinates (with a link to OpenStreetMap), and a plain-language rendering of the event's `raw` object.
+- Shows title, type, a severity chip (coloured via `src/lib/severity.js`), a badge for anything that isn't live (estimated, static, media), source, relative + absolute timestamp, coordinates (with a link to OpenStreetMap), and a plain-language rendering of the event's `raw` object.
 - Closes on Escape, on a backdrop click, or via the close button; traps Tab focus while open and restores focus to whatever was focused before it opened.
 
 ## Shared theme (`ThemeProvider`)
@@ -114,7 +114,19 @@ The front page and the World screen are dark in both themes.
 
 ## Shared data layer
 
-`src/lib/live.js` keeps one `Resource` per URL, shared by every component that needs it. When the backend's `/api/stream` announces changed sources, the affected resources reload; if the stream is unavailable they poll instead. Failed loads back off, a hidden tab pauses, and the last good data stays on screen meanwhile.
+`src/lib/live.js` keeps one `Resource` per URL, shared by every component that needs it. When the backend's `/api/stream` announces changed data, they reload; without the stream they poll. A hidden tab pauses.
+
+A request fails now and then, and nobody needs to hear about it. It is repeated after a second, then with growing pauses up to 15 s, and the last good data stays on screen. As soon as the server answers anyone, everyone who is waiting asks again. The stream is replaced when its pings stop.
+
+`src/lib/connection.js` turns all requests of the page into one state, and `src/app/Connection.jsx` is the only place that words it:
+
+| State | Shown as | When |
+| --- | --- | --- |
+| `connecting` | Connecting… | the first seconds |
+| `waking` | Waking the server… | no answer for 5 s, and the server may have been asleep: first visit, or 10 min without contact. After 2 min it becomes `reconnecting` |
+| `live` | "12 live sources" | it answers, or has been silent for less than 20 s |
+| `reconnecting` | Reconnecting… | no answer to anything for 20 s |
+| `offline` | You are offline | the device has had no network for 5 s |
 
 `src/app/useEvents.js` builds the hooks on top of it: `useGlobalEvents`, `useLocalEvents`, `useArea` (`/api/local`), `useHotspots` (`/api/globe`), `useHealth`, `useWards`. Every event is checked against the backend schema before use; malformed ones are dropped.
 
@@ -130,4 +142,6 @@ The backend address lives in `src/lib/api.js` (`VITE_API_BASE`, see `.env.exampl
 
 ## What is not live
 
-Traffic, crowd and incident readings around Amer come from the backend's simulator unless a TomTom key is set. They always carry a **SIMULATED** badge and never count towards the area pulse.
+Traffic on Jaipur's main roads (unless the server has a TomTom key) and how busy its monuments are: both are the backend's own estimates. They carry an **ESTIMATED** badge, are shown as "about" or as a range, and are never strong enough to raise the area pulse. How they are worked out is in the main README. River and rain forecasts carry the same badge.
+
+Simulated data appears only when the server runs in its offline demo mode; the top bar then says "Demo data".

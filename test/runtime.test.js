@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const config = require('../lib/config');
 const { createPointCache } = require('../lib/pointCache');
 const { nextDelay } = require('../lib/normalize');
-const { rateLimit } = require('../lib/rateLimit');
+const { rateLimit, clientOf } = require('../lib/rateLimit');
 const { fetchFlood } = require('../adapters/flood');
 
 config.useMock = false;
@@ -54,6 +54,31 @@ test('rate limit: allows the burst, then answers 429 with Retry-After; 0 turns i
   assert.ok(Number(blocked.res.headers['Retry-After']) > 0);
   assert.equal(run(mw, 'b').passed, true);
   assert.equal(run(rateLimit(0), 'a').passed, true);
+});
+
+test('rate limit: behind the host\'s proxy every visitor counts alone, and nobody can pose as another', () => {
+  const headers = { 'cf-connecting-ip': '203.0.113.9' };
+  for (const proxy of ['10.1.2.3', '::ffff:172.16.0.4', '127.0.0.1', '100.64.0.1', 'fd12::1']) assert.equal(clientOf({ ip: proxy, headers }), '203.0.113.9', proxy);
+  assert.equal(clientOf({ ip: '198.51.100.7', headers }), '198.51.100.7', 'a direct caller can write any header');
+  assert.equal(clientOf({ ip: '10.1.2.3', headers: {} }), '10.1.2.3');
+});
+
+test('stream: hello and every ping say which data they stand for', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const { stream } = require('../routes/stream');
+  const sent = [];
+  const listeners = {};
+  stream({ on: (name, fn) => { listeners[name] = fn; } }, { writeHead() {}, write: (text) => sent.push(text) });
+  const dataOf = (text) => JSON.parse(/data: (.*)/.exec(text)[1]);
+  const hello = dataOf(sent[0]);
+  assert.match(sent[0], /event: hello/);
+  assert.ok(hello.boot && Number.isInteger(hello.version) && hello.heartbeatMs < 30000, 'proxies cut quiet connections after 30-60 s');
+  t.mock.timers.tick(hello.heartbeatMs);
+  assert.match(sent[1], /^event: ping/);
+  assert.deepEqual(dataOf(sent[1]), { boot: hello.boot, version: hello.version });
+  listeners.close();
+  t.mock.timers.tick(hello.heartbeatMs);
+  assert.equal(sent.length, 2, 'a client that left gets nothing more');
 });
 
 test('flood: a trickle doubling is not a flood; a river doubling is; far-off peaks are capped', async (t) => {

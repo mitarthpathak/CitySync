@@ -2,67 +2,106 @@
 
 const fs = require('fs');
 const path = require('path');
-const { fetchJson } = require('../lib/http');
+const { fetchJson, withBackup } = require('../lib/http');
 const { makeEvent } = require('../lib/event');
-const { openMeteoHoursToMs } = require('../lib/time');
 const { wardAt } = require('../lib/wards');
-const H = require('../lib/heuristics');
+const { typicalRainMm } = require('../lib/weatherCodes');
+const { fetchBackupWeather } = require('./weatherBackup');
+const { waterlogging: H } = require('../lib/heuristics');
 
 const places = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'places.json'), 'utf8'));
+const HOUR_MS = 3600 * 1000;
 
 const EVIDENCE = {
   citywide: 'https://timesofindia.indiatimes.com/city/jaipur/heavy-rain-cools-jaipur-floods-roads-and-disrupts-traffic/articleshow/132720127.cms',
   jagatpura: 'https://timesofindia.indiatimes.com/city/jaipur/open-choked-drain-worsens-waterlogging-near-jagatpura-mall/amp_articleshow/131123757.cms',
   mansarovar: 'https://www.livehindustan.com/rajasthan/jaipur/jaipur-rain-road-collapse-10-feet-deep-sinkhole-car-fell-mansarovar-gopalpura-bypass-201783352541455.html',
 };
+function evidenceFor(name) {
+  const lower = name.toLowerCase();
+  if (lower.includes('jagatpura')) return EVIDENCE.jagatpura;
+  return lower.includes('mansarovar') || lower.includes('gopalpura') ? EVIDENCE.mansarovar : EVIDENCE.citywide;
+}
 
-// Predictive: precipitation_probability (forward-looking) is now blended in alongside the
-// rain accumulation totals, not just past/near-term rain - see lib/heuristics.js's weights.
-async function fetchWaterlogging() {
-  const H_ = H.waterlogging;
+// A monsoon shower can soak one side of the city and miss the other, so every spot is judged by the
+// rain in its own cell of the weather model (about 11 km wide).
+const cellOf = (p) => `${p.lat.toFixed(1)},${p.lng.toFixed(1)}`;
+const CELLS = [...new Set(places.map(cellOf))];
+
+/** Hourly rain per cell: Map cell -> [{ at, mm, probPct }]. Each value covers the hour before `at`. */
+const fetchRain = () => withBackup(fetchModelRain, fetchBackupRain);
+
+async function fetchModelRain() {
+  const points = CELLS.map((c) => c.split(','));
   const data = await fetchJson(
-    'https://api.open-meteo.com/v1/forecast?latitude=26.9124&longitude=75.7873'
-    + '&hourly=rain,precipitation_probability&past_days=2&forecast_days=2&timezone=Asia%2FKolkata',
+    `https://api.open-meteo.com/v1/forecast?latitude=${points.map(([lat]) => lat)}&longitude=${points.map(([, lng]) => lng)}`
+    + `&hourly=precipitation,precipitation_probability&past_hours=${H.memoryHours}&forecast_hours=${H.nextHours + 1}&timeformat=unixtime&timezone=GMT`,
   );
-  const rain = data.hourly?.rain || [];
-  const probability = data.hourly?.precipitation_probability || [];
-  const times = openMeteoHoursToMs(data.hourly?.time, data.utc_offset_seconds); // IST wall clock -> real instants
-  const now = Date.now();
+  const list = Array.isArray(data) ? data : [data];
+  if (list.length !== CELLS.length || !list.every((d) => Array.isArray(d.hourly?.time))) throw new Error('unexpected payload: missing hourly rain');
+  const rain = list.map(({ hourly: h }) => h.time.map((t, i) => ({ at: t * 1000, mm: h.precipitation?.[i] ?? 0, probPct: h.precipitation_probability?.[i] ?? null })));
+  return { source: 'Open-Meteo', rainOf: new Map(CELLS.map((c, i) => [c, rain[i]])) };
+}
 
-  const nextIdx = times.map((t, i) => (t >= now && t < now + H_.nextHours * 3600000 ? i : -1)).filter((i) => i >= 0);
-  const next = nextIdx.reduce((sum, i) => sum + (rain[i] || 0), 0);
-  const avgProbability = nextIdx.length ? nextIdx.reduce((sum, i) => sum + (probability[i] || 0), 0) / nextIdx.length : 0;
-  const recent = rain.reduce((sum, v, i) => (times[i] >= now - 48 * 3600000 && times[i] <= now ? sum + (v || 0) : sum), 0);
+/**
+ * One series for the whole city, from the airport's reports and the DWD forecast. Those often say
+ * "light rain" without an amount; the middle of that class is used.
+ */
+async function fetchBackupRain() {
+  const { hours, sources } = await fetchBackupWeather(26.9, 75.8);
+  const rain = hours.map((h) => ({ at: Date.parse(h.at), mm: h.precipMm ?? typicalRainMm(h.weatherCode), probPct: h.precipProbPct }));
+  return { source: [...new Set([sources.past, sources.ahead])].filter(Boolean).join(' + '), rainOf: new Map(CELLS.map((c) => [c, rain])) };
+}
 
-  const score = Math.min(100, Math.round(
-    Math.min(H_.rainNextWeight, (next / H_.rainNextHoursMm) * H_.rainNextWeight)
-    + Math.min(H_.rain48Weight, (recent / H_.rain48HoursMm) * H_.rain48Weight)
-    + Math.min(H_.probabilityWeight, (avgProbability / 100) * H_.probabilityWeight),
-  ));
+/** Water on the ground (fading) and expected (weighted by its probability), in mm. */
+function waterLoad(hours, nowMs) {
+  let onGround = 0;
+  let fallen = 0;
+  let expected = 0;
+  let probPct = null;
+  for (const h of hours) {
+    const age = (nowMs - h.at) / HOUR_MS;
+    if (age >= 0 && age <= H.memoryHours) {
+      fallen += h.mm;
+      onGround += h.mm * 0.5 ** (age / H.halfLifeHours);
+    } else if (age < 0 && age > -H.nextHours) {
+      expected += h.mm * ((h.probPct ?? 100) / 100);
+      if (h.probPct !== null) probPct = Math.max(probPct ?? 0, h.probPct);
+    }
+  }
+  const score = Math.min(100, Math.round((100 * (onGround + expected)) / H.fullMm));
+  return { onGround, fallen, expected, probPct, score };
+}
 
+const severityOf = (score) => (score >= H.highScore ? 4 : score >= H.mediumScore ? 3 : score >= H.lowScore ? 2 : 1);
+const mm = (n) => Number(n.toFixed(1));
+
+/** One event per media-reported trouble spot, rated by the rain there. */
+async function fetchWaterlogging(nowMs = Date.now()) {
+  const { source, rainOf } = await fetchRain();
   return places.map((p) => {
-    const ward = wardAt(p.lat, p.lng);
-    const severity = score >= H_.highScore ? 4 : score >= H_.mediumScore ? 3 : 2;
-    const lower = p.name.toLowerCase();
-    const sourceUrl = lower.includes('jagatpura') ? EVIDENCE.jagatpura : lower.includes('mansarovar') || lower.includes('gopalpura') ? EVIDENCE.mansarovar : EVIDENCE.citywide;
+    const load = waterLoad(rainOf.get(cellOf(p)), nowMs);
+    const severity = severityOf(load.score);
     return makeEvent({
       id: `waterlogging-${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
       type: 'waterlogging',
       layer: 'waterlogging_risk',
       tag: 'MEDIA_REPORTED',
-      sourceUrl,
-      ward_id: ward?.properties.ward_id ?? null,
-      title: `Possible waterlogging risk: ${p.name}`,
+      sourceUrl: evidenceFor(p.name),
+      ward_id: wardAt(p.lat, p.lng)?.properties.ward_id ?? null,
+      title: severity === 1 ? `Waterlogging-prone, dry now: ${p.name}` : `Possible waterlogging risk: ${p.name}`,
       lat: p.lat,
       lng: p.lng,
-      timestamp: new Date().toISOString(),
+      timestamp: Math.floor(nowMs / HOUR_MS) * HOUR_MS,
       severity,
-      source: 'Compiled Jaipur news reports + Open-Meteo',
+      source: `Compiled Jaipur news reports + ${source}`,
       raw: {
-        risk_score: score,
-        next_3h_rain_mm: Number(next.toFixed(1)),
-        next_3h_rain_probability_pct: Math.round(avgProbability),
-        last_48h_rain_mm: Number(recent.toFixed(1)),
+        place: p.name,
+        risk_score: load.score,
+        next_3h_rain_mm: mm(load.expected),
+        next_3h_rain_probability_pct: load.probPct,
+        last_48h_rain_mm: mm(load.fallen),
+        still_on_ground_mm: mm(load.onGround),
         confidence: p.confidence,
         disclaimer: 'Project heuristic; media-reported hotspot, not an official registry.',
       },
@@ -70,4 +109,4 @@ async function fetchWaterlogging() {
   });
 }
 
-module.exports = { fetchWaterlogging };
+module.exports = { fetchWaterlogging, waterLoad, severityOf };

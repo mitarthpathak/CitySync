@@ -69,6 +69,8 @@ body.cp-body {
 .cp-chip-status { flex: none; width: 7px; height: 7px; border-radius: 50%; background: transparent; border: 1px solid var(--cp-line); }
 .cp-chip-status[data-status='live'] { background: var(--cp-green); border-color: var(--cp-green); }
 .cp-chip-status[data-status='mock'] { background: var(--cp-amber); border-color: var(--cp-amber); }
+.cp-chip-status[data-status='estimate'] { background: var(--cp-blue); border-color: var(--cp-blue); }
+.cp-chip-status[data-status='waiting'] { border-color: var(--cp-amber); }
 .cp-chip-status[data-status='down'] { background: var(--cp-muted); border-color: var(--cp-muted); opacity: 0.6; }
 .cp-chip:focus-visible { outline: 2px solid var(--cp-green); outline-offset: 2px; }
 
@@ -323,6 +325,8 @@ body.cp-body {
 .cp-sources-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--cp-muted); }
 .cp-sources-dot.is-live { background: var(--cp-green); }
 .cp-sources-dot.is-mock { background: var(--cp-amber); }
+.cp-sources-dot.is-estimate { background: var(--cp-blue); }
+.cp-sources-dot.is-waiting { background: transparent; border: 1.5px solid var(--cp-amber); }
 .cp-sources-dot.is-down { background: var(--cp-crimson); }
 .cp-sources-dot.is-disabled { background: var(--cp-line); }
 .cp-sources-status { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cp-muted); }

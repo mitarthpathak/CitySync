@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { Table2, TrendingUp } from 'lucide-react'
-import { nowIndexOf, placeTime, ticksFor } from '../lib/hours.js'
+import { chartCredit, emptyReason, isDrawable, nowIndexOf, placeTime, readingText, ticksFor } from '../lib/hours.js'
 import { useElementSize } from '../lib/useElementSize.js'
 
 const HEIGHT = 104
@@ -20,10 +20,10 @@ function Panel({ panel, hours, nowIndex, active, width, offsetSec }) {
     <figcaption>
       <i className={`cp-series cp-series--${panel.series}`} aria-hidden="true" />
       {panel.title}
-      <b>{Number.isFinite(reading) ? `${Math.round(reading)}${panel.unit}` : 'no data'}</b>
+      <b>{readingText(panel, hours[active]) ?? 'no data'}</b>
     </figcaption>
   )
-  if (finite.length < 2) return <figure className="cp-outlook-panel">{head}<p className="cp-panel-empty">Not available right now.</p></figure>
+  if (!isDrawable(hours, panel.key)) return <figure className="cp-outlook-panel">{head}<p className="cp-panel-empty">{emptyReason(panel.key, hours, nowIndex, offsetSec)}</p></figure>
 
   const [lo, hi] = panel.domain ?? [panel.zero ? 0 : Math.min(...finite), Math.max(...finite)]
   const ticks = panel.domain ? [0, 50, 100] : ticksFor(lo, hi)
@@ -93,7 +93,7 @@ export function HourTable({ hours, nowIndex, offsetSec }) {
           {hours.map((h, i) => (
             <tr key={h.at} className={i === nowIndex ? 'is-now' : undefined}>
               <th scope="row">{placeTime(h.at, offsetSec, { weekday: 'short', hour: 'numeric' })}{i === nowIndex ? ' (now)' : ''}</th>
-              {PANELS.map((p) => <td key={p.key}>{Number.isFinite(h[p.key]) ? Math.round(h[p.key]) : '–'}</td>)}
+              {PANELS.map((p) => <td key={p.key}>{readingText({ key: p.key }, h) ?? '–'}</td>)}
             </tr>
           ))}
         </tbody>
@@ -175,7 +175,7 @@ export default function Outlook({ conditions, pending }) {
       {hours.length > 0 && !asTable && (
         <p className="cp-outlook-foot">
           <span aria-live="polite">{hover === null ? 'Hover or use the arrow keys to read any hour.' : <><b>{when}</b>{active > nowIndex ? ' · forecast' : ''}</>}</span>
-          <span>Solid: up to now. Dashed: forecast. Open-Meteo model, times local to the place.</span>
+          <span>Solid: up to now. Dashed: forecast. {chartCredit(conditions)}. Times local to the place.</span>
         </p>
       )}
     </section>

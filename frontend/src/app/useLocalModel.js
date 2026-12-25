@@ -11,9 +11,11 @@ const nearJaipur = ({ lat, lng }) => Math.abs(lat - 26.95) < 0.9 && Math.abs(lng
 
 /** Everything the area view shows, worked out once for the desktop and the mobile layout. */
 export function useLocalModel(location, radiusKm, onSelectEvent) {
-  const { events, loading } = useLocalEvents(location, radiusKm)
+  const { events, loading: asking } = useLocalEvents(location, radiusKm)
   const { area, error, lastUpdated } = useArea(location, radiusKm)
   const health = useHealth()
+  // Right after the server started, "nothing here" may only mean that its sources have not answered yet.
+  const loading = asking || (events.length === 0 && health.waitingSources > 0)
 
   const [layers, setLayers] = useState(() => readStored(LAYERS_KEY) ?? Object.fromEntries(HIDDEN_BY_DEFAULT.map((id) => [id, false])))
   useEffect(() => writeStored(LAYERS_KEY, layers), [layers])

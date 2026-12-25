@@ -7,6 +7,7 @@ import { formatAgo } from '../lib/time.js'
 import { useElementSize } from '../lib/useElementSize.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
 import { TAGS, layerLabel, layerOf, tagOf } from '../lib/layers.js'
+import { Waiting } from './Connection.jsx'
 import { createNightSide } from './nightSide.js'
 import { useTheme } from './useTheme.js'
 import './GlobeView.css'
@@ -40,14 +41,29 @@ import './GlobeView.css'
 const MAX_POINTS = 600 // three.js cost grows with meshes; keep the most severe / newest (before clustering)
 const MAX_RINGS = 30 // animated rings cap; eligibility + priority in ringSpecOf below
 
-// Local copies (served from /public/textures), so the demo works with no internet.
+// Local copies (served from /public/textures), so the globe is there even when the tile servers are not.
+// `night`: only the satellite photo gets the real day and night; the street map is lit evenly (setLight).
 const texture = (file) => `${import.meta.env.BASE_URL}textures/${file}`
 const MODES = {
   normal: { label: 'Normal', Icon: MapIcon, globeImageUrl: texture('earth-day.jpg'), bumpImageUrl: texture('earth-topology.png') },
-  satellite: { label: 'Satellite', Icon: Satellite, globeImageUrl: texture('earth-blue-marble.jpg'), bumpImageUrl: texture('earth-topology.png') },
+  satellite: { label: 'Satellite', Icon: Satellite, globeImageUrl: texture('earth-blue-marble.jpg'), bumpImageUrl: texture('earth-topology.png'), night: true },
+}
+const hasNight = (mode) => Boolean(MODES[mode].night)
+
+/**
+ * The library lights the globe from above the north pole, which leaves the southern half in shade.
+ * Over the photo that passes for dusk. Over the street map it looks like night in the wrong place,
+ * so there the light comes from everywhere and the map keeps its own colours.
+ */
+function setLight(globe, mode) {
+  const [ambient, overhead] = globe.lights()
+  if (!ambient || !overhead) return
+  ambient.color.set(hasNight(mode) ? 0xcccccc : 0xffffff)
+  overhead.intensity = hasNight(mode) ? 0.6 * Math.PI : 0
 }
 const NIGHT_TEXTURE = { large: texture('city-lights.webp'), small: texture('city-lights-small.webp') }
 const NIGHT_FOLLOW_MS = 60_000 // the day/night line moves a quarter of a degree a minute
+const BACKDROP_RADIUS = 0.997 // of the globe: clear of the tiles, whose flat facets dip 0.1% below the true sphere
 const ARRIVE = { altitude: 5.5, turn: 95, ms: 2600 } // the opening shot: from further out and round the side
 const MODE_KEY = 'cp.globeMode'
 
@@ -631,19 +647,27 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     })
   }, [mode])
   const useTiles = tileAvailable[mode] === true
-  const firstModeRender = useRef(true)
-  useEffect(() => {
-    if (firstModeRender.current) { firstModeRender.current = false; return }
-    globeRef.current?.globeTileEngineClearCache?.() // the previous mode's tiles are no longer relevant
-  }, [mode])
+  // The old style's tiles have to go BEFORE the engine hears the new address. It only looks for missing
+  // tiles at that moment and when the camera moves, so emptied afterwards the globe would stay blank.
+  const switchMode = (next) => {
+    if (next === mode) return
+    globeRef.current?.globeTileEngineClearCache?.()
+    setMode(next)
+  }
+  // The plain globe's material, shared with the backdrop under the tiles (handleReady).
+  const surface = useMemo(() => new THREE.MeshPhongMaterial({ color: 0x000000 }), [])
 
   // ---- auto-rotate: spins once on load, stops for good the moment the user touches the globe --
   const threeRef = useRef(null) // what we need to free on unmount
   const nightRef = useRef(null)
+  const backdropRef = useRef(null)
   const modeRef = useRef(mode)
   useEffect(() => {
     modeRef.current = mode
-    if (globeRef.current) nightRef.current?.setView({ altitude: globeRef.current.pointOfView().altitude, mode })
+    const globe = globeRef.current
+    if (!globe || !nightRef.current) return // handleReady does it for the first one
+    setLight(globe, mode)
+    nightRef.current.setView({ altitude: globe.pointOfView().altitude, visible: hasNight(mode) })
   }, [mode])
   useEffect(() => {
     if (!active) return undefined
@@ -683,15 +707,25 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
       globe.pointOfView({ lat: 8, lng: HOME_VIEW.lng - ARRIVE.turn, altitude: ARRIVE.altitude }, 0)
       globe.pointOfView({ ...HOME_VIEW, altitude }, ARRIVE.ms)
     }
+    // The same map as one picture, just under the tiles: a tile that is still on its way, or never
+    // comes, shows that instead of a black hole.
+    const backdrop = new THREE.Mesh(new THREE.SphereGeometry(globe.getGlobeRadius() * BACKDROP_RADIUS, 90, 45), surface)
+    backdrop.rotation.y = -Math.PI / 2 // three-globe turns its own sphere the same way
+    backdrop.renderOrder = -1 // before the tiles: those of a lower zoom level do not write depth
+    backdrop.raycast = () => {}
+    globe.scene().add(backdrop)
+    backdropRef.current = backdrop
+
     const night = createNightSide({ radius: globe.getGlobeRadius(), toWorld: (lat, lng) => globe.getCoords(lat, lng), texture: NIGHT_TEXTURE[width > 820 ? 'large' : 'small'] })
     globe.scene().add(night.mesh)
     nightRef.current = night
-    night.setView({ altitude, mode: modeRef.current })
+    setLight(globe, modeRef.current)
+    night.setView({ altitude, visible: hasNight(modeRef.current) })
     setCellDeg(clusterCellDeg(altitude))
     zoomRef.current = ringZoomScale(altitude)
     threeRef.current = { renderer }
     if (!active) globe.pauseAnimation?.() // AppShell may mount this while the Local view is showing
-  }, [active, homeAltitude])
+  }, [active, homeAltitude, surface])
 
   // Live camera position, written straight to the DOM: onZoom fires every frame.
   const coordsRef = useRef(null)
@@ -701,7 +735,7 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     if (!Number.isFinite(altitude)) return
     if (coordsRef.current) coordsRef.current.textContent = `${Math.abs(lat).toFixed(0)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lng).toFixed(0)}°${lng < 0 ? 'W' : 'E'}`
     setCellDeg(clusterCellDeg(altitude))
-    nightRef.current?.setView({ altitude, mode: modeRef.current })
+    nightRef.current?.setView({ altitude, visible: hasNight(modeRef.current) })
     zoomRef.current = ringZoomScale(altitude) // read by the ring accessors at each new pulse
   }, [])
 
@@ -782,10 +816,12 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
       mounted.current = false
       detachControls.current()
       const night = nightRef.current
+      const backdrop = backdropRef.current
       const three = threeRef.current
       setTimeout(() => {
         if (mounted.current || !three) return
         night?.dispose()
+        backdrop?.geometry.dispose()
         three.renderer.dispose()
         three.renderer.forceContextLoss()
         threeRef.current = null
@@ -811,6 +847,7 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
               rendererConfig={RENDERER_CONFIG}
               animateIn={!reduced}
               backgroundColor="rgba(0,0,0,0)"
+              globeMaterial={surface}
               globeImageUrl={modeConfig.globeImageUrl}
               bumpImageUrl={modeConfig.bumpImageUrl}
               globeTileEngineUrl={useTiles ? TILE_URL[mode] : null}
@@ -850,7 +887,7 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
 
       <div className="gv-toggle" role="group" aria-label="Globe style">
         {Object.entries(MODES).map(([key, { label, Icon }]) => (
-          <button key={key} type="button" className={key === mode ? 'is-active' : undefined} aria-pressed={key === mode} onClick={() => setMode(key)}>
+          <button key={key} type="button" className={key === mode ? 'is-active' : undefined} aria-pressed={key === mode} onClick={() => switchMode(key)}>
             <Icon aria-hidden="true" />
             {label}
           </button>
@@ -864,7 +901,7 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
       <p className="gv-status" data-status={status} aria-live="polite">
         <i aria-hidden="true" />
         {status === 'live' && `${shown} events${hidden > 0 ? ` (${hidden} filtered out)` : ''}${clusters.length ? ` · ${clusters.length} crowded areas` : ''}${lastUpdated ? ` · updated ${lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}`}
-        {status === 'loading' && 'Loading events…'}
+        {status === 'loading' && <Waiting>Loading events…</Waiting>}
         {status === 'offline' && `Can't reach the events API, retrying${events.length ? ' (showing last data)' : ''}`}
       </p>
     </div>

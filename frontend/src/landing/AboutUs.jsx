@@ -55,7 +55,7 @@ export default function AboutUs({ open, onClose }) {
             <div className="about-copy">
               <p>CitySync is building a clearer way to understand the place you live.</p>
               <p>We bring weather, air quality, traffic, official alerts and local signals into one calm, honest pulse.</p>
-              <p>Every reading carries its source and how much to trust it, so nothing simulated poses as real.</p>
+              <p>Every reading carries its source and how much to trust it, so an estimate never poses as a measurement.</p>
               <p>Together, we are turning scattered civic data into shared sense.</p>
             </div>
             <ul className="about-team" aria-label="Team members">

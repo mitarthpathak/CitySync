@@ -34,17 +34,20 @@ void main() {
  * the map, under the event markers. The sun's position is computed (lib/sky.js), so the line between
  * day and night is where it really is. The lights are taken from NASA's Black Marble composite, not live.
  *
+ * It belongs to the satellite photo only: over the street map it just greys out the labels. It stays
+ * hidden until setView({ visible: true }), and the photo of the lights is not downloaded before that.
+ *
  * toWorld(lat, lng) -> { x, y, z } comes from the globe, so both agree on where a place is.
  */
 export function createNightSide({ radius, toWorld, texture }) {
-  const lights = new THREE.TextureLoader().load(texture)
-  lights.anisotropy = 4
-  const uniforms = { lights: { value: lights }, sun: { value: new THREE.Vector3(1, 0, 0) }, shade: { value: 0.8 }, glow: { value: 1 } }
+  let lights = null
+  const uniforms = { lights: { value: null }, sun: { value: new THREE.Vector3(1, 0, 0) }, shade: { value: 0.8 }, glow: { value: 1 } }
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.0012, 96, 64), material)
   mesh.rotation.y = -Math.PI / 2 // three-globe turns its own sphere the same way
   mesh.renderOrder = -1 // before the event sprites, which are transparent too
   mesh.raycast = () => {} // clicks belong to the globe and its markers
+  mesh.visible = false
   const follow = () => {
     const { lat, lng } = subsolarPoint()
     const p = toWorld(lat, lng)
@@ -55,16 +58,23 @@ export function createNightSide({ radius, toWorld, texture }) {
     mesh,
     follow,
     /** Close up the photo of the lights is coarse and the map matters more, so the night thins out. */
-    setView({ altitude, mode }) {
+    setView({ altitude, visible }) {
+      mesh.visible = visible
+      if (!visible) return
+      if (!lights) {
+        lights = new THREE.TextureLoader().load(texture)
+        lights.anisotropy = 4
+        uniforms.lights.value = lights
+      }
       const far = Math.min(1, Math.max(0, (altitude - 0.25) / 1.1))
-      uniforms.shade.value = (mode === 'satellite' ? 0.9 : 0.7) * (0.55 + 0.45 * far)
+      uniforms.shade.value = 0.9 * (0.55 + 0.45 * far)
       uniforms.glow.value = 0.35 + 0.65 * far
     },
     dispose() {
       mesh.removeFromParent()
       mesh.geometry.dispose()
       material.dispose()
-      lights.dispose()
+      lights?.dispose()
     },
   }
 }

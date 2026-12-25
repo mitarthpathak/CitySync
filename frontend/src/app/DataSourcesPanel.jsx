@@ -3,15 +3,17 @@ import { useIsMobile } from '../lib/useMediaQuery.js'
 import { useSheetDrag } from '../lib/useSheetDrag.js'
 import { ExternalLink, X } from 'lucide-react'
 import { apiUrl } from '../lib/api.js'
+import { Waiting } from './Connection.jsx'
 import { useResource } from '../lib/live.js'
 import { formatAgo } from '../lib/time.js'
 import { useDialog } from '../lib/useDialog.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
 
 const SOURCES = { pollMs: 30_000 }
-const STATUS_LABEL = { live: 'Live', mock: 'Mock', down: 'Down', disabled: 'Disabled' }
-/** "live" is reserved for feeds that really are: bundled data says static, the demo feed simulated. */
-const statusOf = (src) => (src.simulated ? 'Simulated' : src.static && src.status === 'live' ? 'Static' : src.stale ? 'Delayed' : STATUS_LABEL[src.status] ?? src.status)
+const STATUS_LABEL = { waiting: 'Loading', live: 'Live', mock: 'Demo', down: 'Down', disabled: 'Disabled' }
+/** "live" is reserved for feeds that really are: bundled data says static, our own estimates and the demo feed say so. */
+const statusOf = (src) => (src.simulated ? 'Simulated' : src.stale ? 'Delayed' : src.status !== 'live' ? STATUS_LABEL[src.status] ?? src.status : src.static ? 'Static' : src.estimated ? 'Estimate' : 'Live')
+const dotOf = (src) => (src.simulated || src.stale ? 'mock' : src.estimated && src.status === 'live' ? 'estimate' : src.status)
 
 /**
  * "What is this actually built on" panel: one row per backend source
@@ -66,7 +68,7 @@ export default function DataSourcesPanel({ open, onClose }) {
             </header>
 
             {error && !sources && <p className="cp-panel-empty">Couldn&apos;t reach /api/sources: {error}</p>}
-            {!error && !sources && <p className="cp-panel-empty">Loading…</p>}
+            {!error && !sources && <p className="cp-panel-empty"><Waiting>Loading…</Waiting></p>}
 
             {sources && [...byCategory.entries()].map(([category, list]) => (
               <section key={category} className="cp-sources-group">
@@ -75,7 +77,7 @@ export default function DataSourcesPanel({ open, onClose }) {
                   {list.map((src) => (
                     <li key={src.name} className="cp-sources-row">
                       <div className="cp-sources-row-top">
-                        <span className={`cp-sources-dot is-${src.simulated || src.stale ? 'mock' : src.status}`} aria-hidden="true" />
+                        <span className={`cp-sources-dot is-${dotOf(src)}`} aria-hidden="true" />
                         <strong>{src.name}</strong>
                         <span className="cp-sources-status">{statusOf(src)}</span>
                       </div>
@@ -86,8 +88,8 @@ export default function DataSourcesPanel({ open, onClose }) {
                             key {src.keyConfigured ? 'configured' : 'not set'}
                           </span>
                         )}
-                        <span>{src.eventCount} event{src.eventCount === 1 ? '' : 's'}</span>
-                        {src.lastFetch && !src.static && <span>fetched {formatAgo(src.lastFetch)}</span>}
+                        {src.status !== 'waiting' && <span>{src.eventCount} event{src.eventCount === 1 ? '' : 's'}</span>}
+                        {src.lastFetch && !src.static && <span>{{ waiting: 'asked', down: 'tried' }[src.status] ?? 'fetched'} {formatAgo(src.lastFetch)}</span>}
                         {src.docsUrl && (
                           <a href={src.docsUrl} target="_blank" rel="noreferrer noopener" className="cp-sources-docs">
                             Docs <ExternalLink />

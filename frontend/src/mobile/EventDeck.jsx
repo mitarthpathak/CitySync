@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { ChevronRight, Pause, Play } from 'lucide-react'
+import { Waiting } from '../app/Connection.jsx'
 import { LAYER_BY_ID, TAGS, headline, layerOf, tagOf } from '../lib/layers.js'
 import { nameOf, colorOf } from '../lib/severity.js'
 import { formatAgo } from '../lib/time.js'
@@ -51,7 +52,7 @@ export function useEventDeck({ events, active, focus, onFlyTo }) {
 }
 
 export default function EventDeck({ deck, events, loading, onSelectEvent }) {
-  if (events.length === 0) return <p className="mb-deck-empty">{loading ? 'Listening to the world…' : 'Nothing matches these filters right now.'}</p>
+  if (events.length === 0) return <p className="mb-deck-empty">{loading ? <Waiting>Listening to the world…</Waiting> : 'Nothing matches these filters right now.'}</p>
   return (
     <div className="mb-deck" ref={deck.trackRef} onScroll={deck.onScroll} onTouchStart={deck.stop}>
       {events.map((e) => {

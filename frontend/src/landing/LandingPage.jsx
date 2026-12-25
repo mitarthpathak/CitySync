@@ -4,9 +4,10 @@ import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion'
 import { ArrowRight, ArrowUpRight, Globe2, HeartPulse, Menu, X } from 'lucide-react'
 import Logo from '../app/Logo.jsx'
 import { LEVELS } from '../app/PulseWhy.jsx'
-import { useArea } from '../app/useEvents.js'
+import { Waiting } from '../app/Connection.jsx'
+import { useArea, useSeriousEvents } from '../app/useEvents.js'
 import { DEFAULT_RADIUS_KM, LOCATIONS } from '../config/locations.config.js'
-import { apiUrl, getJson } from '../lib/api.js'
+import { useConnection } from '../lib/connection.js'
 import { tick } from '../lib/haptics.js'
 import { LAYER_BY_ID, headline, layerOf } from '../lib/layers.js'
 import { nameOf, colorOf } from '../lib/severity.js'
@@ -24,22 +25,17 @@ import { CountUp, EASE, Reveal } from './motion.jsx'
 const CAPTION_MS = 4600
 const SHOWN = 7
 
-/** A few serious, real events of different kinds. Empty until (and unless) the server answers. */
+/** A few serious, real events of different kinds. Until the server answers the globe simply keeps turning. */
 function useHeadlines() {
-  const [events, setEvents] = useState([])
-  useEffect(() => {
-    const abort = new AbortController()
-    getJson(apiUrl('/events', { scope: 'global', minSeverity: 4 }), { signal: abort.signal }).then((all) => {
-      const perLayer = new Map()
-      const picked = all
-        .filter((e) => !e.isSimulated && Number.isFinite(e.lat) && Number.isFinite(e.lng))
-        .sort((a, b) => b.severity - a.severity || Date.parse(b.timestamp) - Date.parse(a.timestamp))
-        .filter((e) => { const n = perLayer.get(layerOf(e)) ?? 0; perLayer.set(layerOf(e), n + 1); return n < 2 })
-      setEvents(picked.slice(0, SHOWN))
-    }).catch(() => { /* the globe simply keeps turning */ })
-    return () => abort.abort()
-  }, [])
-  return events
+  const all = useSeriousEvents()
+  return useMemo(() => {
+    const perLayer = new Map()
+    return all
+      .filter((e) => !e.isSimulated && LAYER_BY_ID[layerOf(e)])
+      .sort((a, b) => b.severity - a.severity || Date.parse(b.timestamp) - Date.parse(a.timestamp))
+      .filter((e) => { const n = perLayer.get(layerOf(e)) ?? 0; perLayer.set(layerOf(e), n + 1); return n < 2 })
+      .slice(0, SHOWN)
+  }, [all])
 }
 
 function Header({ onAbout }) {
@@ -125,11 +121,12 @@ function Hero() {
 /** The product itself, not a picture of it: the live pulse of a real place. */
 function RightNow() {
   const [place, setPlace] = useState(LOCATIONS[0])
+  const phase = useConnection()
   const { area, error } = useArea(place, DEFAULT_RADIUS_KM)
   const pulse = area?.pulse
   const known = Boolean(pulse?.hasData)
   const { weather, air } = area?.conditions ?? {}
-  const waiting = !error && (!area || area.pending)
+  const waiting = area ? area.pending : !error || phase === 'waking'
   return (
     <section className="ml-section ml-now" id="features">
       <Reveal blur={0}><h2>One glance.<br /><em>The whole neighbourhood.</em></h2></Reveal>
@@ -137,7 +134,7 @@ function RightNow() {
         {LOCATIONS.map((l) => <button key={l.id} type="button" aria-pressed={l.id === place.id} onClick={() => { tick(); setPlace(l) }}>{l.label.split(/ \/ |,/)[0]}</button>)}
       </div>
       <PulseOrb pulse={pulse} waiting={waiting} />
-      <p className="ml-now-says">{known ? <>{place.label} <b>{LEVELS[pulse.level].says}</b></> : waiting ? `Reading ${place.label}…` : `No live reading for ${place.label} right now.`}</p>
+      <p className="ml-now-says">{known ? <>{place.label} <b>{LEVELS[pulse.level].says}</b></> : waiting ? <Waiting>Reading {place.label}…</Waiting> : `No live reading for ${place.label} right now.`}</p>
       <p className="mb-now">
         {weather?.current && <span>{Math.round(weather.current.tempC)}° {weather.current.label}</span>}
         {air?.current && <span>AQI {Math.round(air.current.aqi)}</span>}
@@ -212,9 +209,8 @@ function Steps() {
 const LABELS = [
   ['Live', '#7ef0ab', 'Measured, right now'],
   ['Media', '#ffc65c', 'News mentions, not confirmed'],
-  ['Estimated', '#8fb4ff', 'A model’s output'],
+  ['Estimated', '#8fb4ff', 'Worked out, not measured'],
   ['Static', '#c5cbdb', 'Real, but not live'],
-  ['Simulated', '#ff9fae', 'Demo data, always marked'],
 ]
 function Trust() {
   return (
@@ -224,9 +220,9 @@ function Trust() {
       <ul className="ml-labels">
         {LABELS.map(([name, color, says], i) => <Reveal as="li" key={name} y={24} blur={0} delay={i * 0.05}><i style={{ background: color }} /><strong>{name}</strong><span>{says}</span></Reveal>)}
       </ul>
-      {/* Checkable facts only: lib/sources.js (open providers), config/world-cities.js, lib/envelope.js (tags). */}
+      {/* Checkable facts only: lib/sources.js (open providers), config/world-cities.js, lib/envelope.js (tags; the fifth, SIMULATED, only exists in the offline demo). */}
       <div className="ml-stats">
-        {[[7, 'open data providers'], [49, 'world cities watched'], [5, 'trust labels']].map(([value, label]) => <div key={label}><strong><CountUp value={value} duration={1.4} /></strong><span>{label}</span></div>)}
+        {[[10, 'open data providers'], [49, 'world cities watched'], [4, 'trust labels']].map(([value, label]) => <div key={label}><strong><CountUp value={value} duration={1.4} /></strong><span>{label}</span></div>)}
       </div>
     </section>
   )

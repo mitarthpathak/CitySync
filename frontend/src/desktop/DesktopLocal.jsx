@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react'
 import { motion, useScroll, useTransform } from 'framer-motion'
 import { ChevronRight, Database, LocateFixed, MapPin, Search } from 'lucide-react'
 import AreaAlerts from '../app/AreaAlerts.jsx'
+import { ConnectionNote } from '../app/Connection.jsx'
 import LayerChips from '../app/LayerChips.jsx'
 import LocalMap from '../app/LocalMap.jsx'
 import Outlook from '../app/Outlook.jsx'
@@ -71,7 +72,7 @@ export default function DesktopLocal({ location, radiusKm, myLocation, onLocatio
       </div>
 
       <div className="mb-content dt-content">
-        {error && <p className="mb-card mb-hint" role="status">Can&apos;t reach the CitySync server; retrying{area ? ' (showing the last reading)' : ''}.</p>}
+        <ConnectionNote error={error} hasData={Boolean(area)} />
         <AreaAlerts alerts={area?.alerts} onSelectEvent={onSelectEvent} />
         {area?.brief && (known || !waiting) && <Rise><Brief brief={area.brief} /></Rise>}
         <Rise>
