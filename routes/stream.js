@@ -22,7 +22,8 @@ const clients = new Set();
 let pending = null;
 let timer = null;
 
-const message = (event, data) => `event: ${event}\ndata: ${JSON.stringify({ boot: BOOT, version: getVersion(), ...data })}\n\n`;
+const message = (event, data) =>
+  `event: ${event}\ndata: ${JSON.stringify({ boot: BOOT, version: getVersion(), ...data })}\n\n`;
 
 function broadcast(text) {
   for (const res of clients) res.write(text);

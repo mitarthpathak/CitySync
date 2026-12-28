@@ -21,7 +21,14 @@ export default function Starfield({ active = true }) {
     canvas.width = w * dpr
     canvas.height = h * dpr
     ctx.scale(dpr, dpr)
-    const stars = Array.from({ length: Math.min(MAX_STARS, Math.round(w * h * DENSITY)) }, () => ({ x: Math.random() * w, y: Math.random() * h, r: Math.random() ** 3 * 1.3 + 0.35, phase: Math.random() * 6.28, speed: 0.4 + Math.random() * 1.4, warm: Math.random() < 0.18 }))
+    const stars = Array.from({ length: Math.min(MAX_STARS, Math.round(w * h * DENSITY)) }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      r: Math.random() ** 3 * 1.3 + 0.35,
+      phase: Math.random() * 6.28,
+      speed: 0.4 + Math.random() * 1.4,
+      warm: Math.random() < 0.18,
+    }))
     let falling = null
     let nextFall = 3000
     const draw = (t) => {
@@ -34,10 +41,15 @@ export default function Starfield({ active = true }) {
         ctx.fill()
       }
       if (reduced) return
-      if (!falling && t > nextFall) falling = { x: w * (0.3 + Math.random() * 0.7), y: h * Math.random() * 0.25, from: t }
+      if (!falling && t > nextFall)
+        falling = { x: w * (0.3 + Math.random() * 0.7), y: h * Math.random() * 0.25, from: t }
       if (!falling) return
       const p = (t - falling.from) / 900
-      if (p >= 1) { falling = null; nextFall = t + 5000 + Math.random() * 9000; return }
+      if (p >= 1) {
+        falling = null
+        nextFall = t + 5000 + Math.random() * 9000
+        return
+      }
       const x = falling.x - p * 190
       const y = falling.y + p * 110
       const trail = ctx.createLinearGradient(x, y, x + 62, y - 36)
@@ -58,7 +70,10 @@ export default function Starfield({ active = true }) {
     let origin = null
     const loop = (now) => {
       origin ??= now
-      if (now - last >= FRAME_MS) { last = now; draw(now - origin) }
+      if (now - last >= FRAME_MS) {
+        last = now
+        draw(now - origin)
+      }
       raf = requestAnimationFrame(loop)
     }
     raf = requestAnimationFrame(loop)

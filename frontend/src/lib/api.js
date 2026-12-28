@@ -11,7 +11,9 @@ const BODY_MS = 60_000
 
 /** "/events" + { scope, lat } -> full URL; null / undefined / NaN params are left out. */
 export function apiUrl(path, params = {}) {
-  const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== null && v !== undefined && !Number.isNaN(v)))
+  const query = new URLSearchParams(
+    Object.entries(params).filter(([, v]) => v !== null && v !== undefined && !Number.isNaN(v)),
+  )
   const text = query.toString()
   return `${API_BASE}${path}${text ? `?${text}` : ''}`
 }
@@ -24,10 +26,17 @@ export async function getJson(url, { signal } = {}) {
   let timer = setTimeout(stop, ANSWER_MS)
   try {
     // no-cache = always revalidate; an unchanged answer costs a bodyless 304
-    const res = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' }, cache: 'no-cache' })
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+      cache: 'no-cache',
+    })
     if (!res.ok) {
       const seconds = Number(res.headers.get('Retry-After'))
-      throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status, retryAfterMs: seconds > 0 ? seconds * 1000 : null })
+      throw Object.assign(new Error(`HTTP ${res.status}`), {
+        status: res.status,
+        retryAfterMs: seconds > 0 ? seconds * 1000 : null,
+      })
     }
     clearTimeout(timer)
     timer = setTimeout(stop, BODY_MS)

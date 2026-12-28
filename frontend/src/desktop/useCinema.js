@@ -7,7 +7,9 @@ export function useCinema(on, onExit) {
   const [idle, setIdle] = useState(false)
   useEffect(() => {
     if (!on) return undefined
-    document.documentElement.requestFullscreen?.().catch(() => { /* refused: the panels still step aside */ })
+    document.documentElement.requestFullscreen?.().catch(() => {
+      /* refused: the panels still step aside */
+    })
     let entered = false
     const onChange = () => {
       if (document.fullscreenElement) entered = true

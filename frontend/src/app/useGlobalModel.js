@@ -5,9 +5,20 @@ import { readStored, writeStored } from '../lib/storage.js'
 
 const PREFS_KEY = 'cp.globeLayers'
 const DECK_SIZE = 14
-export const STATUS_TEXT = { live: 'live', estimate: 'our own estimate', mock: 'demo data', waiting: 'first data on its way', down: 'source down', none: 'no source yet' }
+export const STATUS_TEXT = {
+  live: 'live',
+  estimate: 'our own estimate',
+  mock: 'demo data',
+  waiting: 'first data on its way',
+  down: 'source down',
+  none: 'no source yet',
+}
 
-export const SEVERITY_FILTERS = [[1, 'All'], [3, '3+'], [4, '4+']]
+export const SEVERITY_FILTERS = [
+  [1, 'All'],
+  [3, '3+'],
+  [4, '4+'],
+]
 
 function readPrefs() {
   const stored = readStored(PREFS_KEY)
@@ -49,17 +60,31 @@ export function useGlobalModel(feed, active) {
     return c
   }, [allEvents, minSeverity])
   const statuses = useMemo(() => layerStatuses(health.sources), [health.sources])
-  const visible = useMemo(() => allEvents.filter((e) => layers[layerOf(e)] && e.severity >= minSeverity), [allEvents, layers, minSeverity])
+  const visible = useMemo(
+    () => allEvents.filter((e) => layers[layerOf(e)] && e.severity >= minSeverity),
+    [allEvents, layers, minSeverity],
+  )
 
   const setMinSeverity = (n) => setPrefs((p) => ({ ...p, minSeverity: n }))
 
   // Only the offline demo has simulated data; a chip for it anywhere else would only raise questions.
-  const chips = useMemo(() => LAYERS.filter((l) => l.id !== 'simulated' || health.mode === 'mock' || counts.simulated > 0), [health.mode, counts.simulated])
+  const chips = useMemo(
+    () => LAYERS.filter((l) => l.id !== 'simulated' || health.mode === 'mock' || counts.simulated > 0),
+    [health.mode, counts.simulated],
+  )
 
   // Deck: what is worth looking at first. Real signals only, the most serious of each layer. Our
   // estimate of an ordinary rush hour is no reason to travel around the world.
   const deck = useMemo(
-    () => interleave(visible.filter((e) => !['SIMULATED', 'REAL_STATIC'].includes(tagOf(e)) && !(e.type === 'traffic' && tagOf(e) === 'ESTIMATED')), (a, b) => b.severity - a.severity || Date.parse(b.timestamp) - Date.parse(a.timestamp), DECK_SIZE),
+    () =>
+      interleave(
+        visible.filter(
+          (e) =>
+            !['SIMULATED', 'REAL_STATIC'].includes(tagOf(e)) && !(e.type === 'traffic' && tagOf(e) === 'ESTIMATED'),
+        ),
+        (a, b) => b.severity - a.severity || Date.parse(b.timestamp) - Date.parse(a.timestamp),
+        DECK_SIZE,
+      ),
     [visible],
   )
 
@@ -78,7 +103,25 @@ export function useGlobalModel(feed, active) {
       countries: countries.size,
     }
   }, [allEvents, visible, counts.alerts])
-  const realSources = health.sources ? Object.values(health.sources).filter((s) => s.status !== 'disabled' && !s.simulated && !s.estimated && !s.static).length : null
+  const realSources = health.sources
+    ? Object.values(health.sources).filter((s) => s.status !== 'disabled' && !s.simulated && !s.estimated && !s.static)
+        .length
+    : null
 
-  return { allEvents, visible, chips, layers, toggleLayer, minSeverity, setMinSeverity, counts, statuses, deck, stats, health, realSources, hotspots }
+  return {
+    allEvents,
+    visible,
+    chips,
+    layers,
+    toggleLayer,
+    minSeverity,
+    setMinSeverity,
+    counts,
+    statuses,
+    deck,
+    stats,
+    health,
+    realSources,
+    hotspots,
+  }
 }

@@ -17,8 +17,14 @@ const SOURCE_URL = 'https://silam.fmi.fi/';
 const HOUR_MS = 3600 * 1000;
 
 // key -> [name, the unit it must come in, factor to µg/m³ or ppm]
-const COLUMNS = { pm25: ['cnc_PM2_5', 'kg/m3', 1e9], pm10: ['cnc_PM10', 'kg/m3', 1e9], o3: ['vmr_O3_gas', 'mole/mole', 1e6] };
-const VARIABLES = Object.values(COLUMNS).map(([name]) => `var=${name}`).join('&');
+const COLUMNS = {
+  pm25: ['cnc_PM2_5', 'kg/m3', 1e9],
+  pm10: ['cnc_PM10', 'kg/m3', 1e9],
+  o3: ['vmr_O3_gas', 'mole/mole', 1e6],
+};
+const VARIABLES = Object.values(COLUMNS)
+  .map(([name]) => `var=${name}`)
+  .join('&');
 
 function parseRows(csv) {
   const [head, ...lines] = csv.trim().split('\n');
@@ -30,7 +36,10 @@ function parseRows(csv) {
   });
   return lines.map((line) => {
     const cells = line.split(',');
-    return { ms: Date.parse(cells[0]), ...Object.fromEntries(columns.map(([key, i, factor]) => [key, parseFloat(cells[i]) * factor])) };
+    return {
+      ms: Date.parse(cells[0]),
+      ...Object.fromEntries(columns.map(([key, i, factor]) => [key, parseFloat(cells[i]) * factor])),
+    };
   });
 }
 
@@ -40,7 +49,12 @@ function meanUpTo(rows, ms, key, hours) {
   return known.length < hours * 0.75 ? null : known.reduce((sum, r) => sum + r[key], 0) / known.length;
 }
 
-const aqiAt = (rows, ms) => usAqi({ pm25: meanUpTo(rows, ms, 'pm25', 24), pm10: meanUpTo(rows, ms, 'pm10', 24), o3: meanUpTo(rows, ms, 'o3', 8) });
+const aqiAt = (rows, ms) =>
+  usAqi({
+    pm25: meanUpTo(rows, ms, 'pm25', 24),
+    pm10: meanUpTo(rows, ms, 'pm10', 24),
+    o3: meanUpTo(rows, ms, 'o3', 8),
+  });
 
 const tenth = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : null);
 
@@ -48,18 +62,28 @@ const tenth = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : null);
 async function fetchBackupAir(lat, lng, { back = 24, ahead = 25, nowMs = Date.now() } = {}) {
   const thisHour = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
   const iso = (ms) => `${new Date(ms).toISOString().slice(0, 13)}:00:00Z`;
-  const rows = parseRows(await fetchText(
-    `${API}?${VARIABLES}&latitude=${lat}&longitude=${lng}&time_start=${iso(thisHour - (back + 23) * HOUR_MS)}&time_end=${iso(thisHour + ahead * HOUR_MS)}&accept=csv`,
-    { timeoutMs: 25000, userAgent: USER_AGENT },
-  ));
+  const rows = parseRows(
+    await fetchText(
+      `${API}?${VARIABLES}&latitude=${lat}&longitude=${lng}&time_start=${iso(thisHour - (back + 23) * HOUR_MS)}&time_end=${iso(thisHour + ahead * HOUR_MS)}&accept=csv`,
+      { timeoutMs: 25000, userAgent: USER_AGENT },
+    ),
+  );
   const now = rows.find((r) => r.ms === thisHour);
   const aqi = now && aqiAt(rows, thisHour);
   if (!Number.isFinite(aqi)) throw new Error('SILAM has no current value for this place');
   return {
     utcOffsetSeconds: null, // it only knows UTC
     source: SOURCE,
-    current: { at: new Date(thisHour).toISOString(), aqi, band: bandFromAqi(aqi).label, pm25: tenth(now.pm25), pm10: tenth(now.pm10) },
-    hours: rows.filter((r) => r.ms >= thisHour - back * HOUR_MS).map((r) => ({ at: new Date(r.ms).toISOString(), aqi: aqiAt(rows, r.ms) })),
+    current: {
+      at: new Date(thisHour).toISOString(),
+      aqi,
+      band: bandFromAqi(aqi).label,
+      pm25: tenth(now.pm25),
+      pm10: tenth(now.pm10),
+    },
+    hours: rows
+      .filter((r) => r.ms >= thisHour - back * HOUR_MS)
+      .map((r) => ({ at: new Date(r.ms).toISOString(), aqi: aqiAt(rows, r.ms) })),
   };
 }
 

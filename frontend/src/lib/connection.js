@@ -39,7 +39,10 @@ export function createConnection() {
   function update() {
     clearTimeout(timer)
     timer = waiting.size || offlineSince !== null ? setTimeout(update, 1000) : null // the phase also changes just by waiting
-    const next = phaseOf({ offlineSince, okAt, waitingSince: waiting.size ? Math.min(...waiting.values()) : null }, Date.now())
+    const next = phaseOf(
+      { offlineSince, okAt, waitingSince: waiting.size ? Math.min(...waiting.values()) : null },
+      Date.now(),
+    )
     if (next === phase) return
     phase = next
     listeners.forEach((fn) => fn())

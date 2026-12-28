@@ -14,7 +14,8 @@ function landDots(count) {
   for (let i = 0; i < count; i++) {
     const sin = 1 - (2 * (i + 0.5)) / count
     const lng = ((i * 137.50776405) % 360) - 180
-    if (isLand(Math.asin(sin) / RAD, lng)) dots.push([sin, Math.sqrt(1 - sin * sin), Math.sin(lng * RAD), Math.cos(lng * RAD)])
+    if (isLand(Math.asin(sin) / RAD, lng))
+      dots.push([sin, Math.sqrt(1 - sin * sin), Math.sin(lng * RAD), Math.cos(lng * RAD)])
   }
   return dots
 }
@@ -31,7 +32,9 @@ export default function DotGlobe({ events, index }) {
   const live = useRef({ events, index })
   live.current = { events, index }
   const redraw = useRef(null)
-  useEffect(() => { redraw.current?.() }, [events, index])
+  useEffect(() => {
+    redraw.current?.()
+  }, [events, index])
 
   useEffect(() => {
     const canvas = ref.current
@@ -56,7 +59,12 @@ export default function DotGlobe({ events, index }) {
       return [cos * s, sin * view.cos - cos * view.sin * k, sin * view.sin + cos * view.cos * k]
     }
     const draw = (t) => {
-      const view = { sin: Math.sin(lat * RAD), cos: Math.cos(lat * RAD), sinL: Math.sin(lng * RAD), cosL: Math.cos(lng * RAD) }
+      const view = {
+        sin: Math.sin(lat * RAD),
+        cos: Math.cos(lat * RAD),
+        sinL: Math.sin(lng * RAD),
+        cosL: Math.cos(lng * RAD),
+      }
       g.clearRect(0, 0, size, size)
       const halo = g.createRadialGradient(c, c, R * 0.86, c, c, R * 1.24)
       halo.addColorStop(0, 'rgba(96,146,255,0.5)')
@@ -69,7 +77,9 @@ export default function DotGlobe({ events, index }) {
       body.addColorStop(0.62, '#0a1330')
       body.addColorStop(1, '#060b1d')
       g.fillStyle = body
-      g.beginPath(); g.arc(c, c, R, 0, 6.29); g.fill()
+      g.beginPath()
+      g.arc(c, c, R, 0, 6.29)
+      g.fill()
       g.strokeStyle = 'rgba(150,186,255,0.5)'
       g.lineWidth = 1
       g.stroke()
@@ -95,24 +105,42 @@ export default function DotGlobe({ events, index }) {
         g.strokeStyle = g.fillStyle = color
         g.globalAlpha = (1 - beat) * Math.min(1, z * 2)
         g.lineWidth = current ? 2 : 1.2
-        g.beginPath(); g.arc(px, py, (current ? 9 : 4) + beat * (current ? 27 : 11), 0, 6.29); g.stroke()
+        g.beginPath()
+        g.arc(px, py, (current ? 9 : 4) + beat * (current ? 27 : 11), 0, 6.29)
+        g.stroke()
         g.globalAlpha = Math.min(1, z * 2.4)
-        g.beginPath(); g.arc(px, py, current ? 6 : 3.2, 0, 6.29); g.fill()
+        g.beginPath()
+        g.arc(px, py, current ? 6 : 3.2, 0, 6.29)
+        g.fill()
         if (!current) return
         g.fillStyle = '#fff'
-        g.beginPath(); g.arc(px, py, 2.6, 0, 6.29); g.fill()
+        g.beginPath()
+        g.arc(px, py, 2.6, 0, 6.29)
+        g.fill()
       })
       g.globalAlpha = 1
     }
 
     const target = () => live.current.events[live.current.index]
     if (reduced) {
-      redraw.current = () => { const e = target(); if (e) { lng = e.lng; lat = Math.max(-35, Math.min(35, e.lat * 0.6)) } draw(0) }
+      redraw.current = () => {
+        const e = target()
+        if (e) {
+          lng = e.lng
+          lat = Math.max(-35, Math.min(35, e.lat * 0.6))
+        }
+        draw(0)
+      }
       redraw.current()
-      return () => { redraw.current = null }
+      return () => {
+        redraw.current = null
+      }
     }
 
-    const onDown = (e) => { held = { x: e.clientX, y: e.clientY, t: e.timeStamp }; spin = 0 }
+    const onDown = (e) => {
+      held = { x: e.clientX, y: e.clientY, t: e.timeStamp }
+      spin = 0
+    }
     const onMove = (e) => {
       if (!held) return
       const dx = ((e.clientX - held.x) / R) * 57
@@ -121,7 +149,12 @@ export default function DotGlobe({ events, index }) {
       spin = -dx * (1000 / dt)
       held = { x: e.clientX, y: e.clientY, t: e.timeStamp }
     }
-    const onUp = () => { if (held) { held = null; freeAt = performance.now() + HANDS_OFF_MS } }
+    const onUp = () => {
+      if (held) {
+        held = null
+        freeAt = performance.now() + HANDS_OFF_MS
+      }
+    }
     canvas.addEventListener('pointerdown', onDown)
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
@@ -135,8 +168,10 @@ export default function DotGlobe({ events, index }) {
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0
       last = now
       const event = target()
-      if (!held && now < freeAt) { lng += Math.max(-240, Math.min(240, spin)) * dt; spin *= Math.exp(-dt * 2.4) }
-      else if (!held && event) {
+      if (!held && now < freeAt) {
+        lng += Math.max(-240, Math.min(240, spin)) * dt
+        spin *= Math.exp(-dt * 2.4)
+      } else if (!held && event) {
         const ease = 1 - Math.exp(-dt * 2.6)
         lng += shortestTurn(lng, event.lng) * ease
         lat += (Math.max(-35, Math.min(35, event.lat * 0.6)) - lat) * ease

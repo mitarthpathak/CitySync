@@ -72,7 +72,10 @@ export function createGlobeCamera({ globe, lowest, highest, reduced }) {
     if (along <= 0 || inside <= 0) return null
     const slant = Math.sqrt(inside) / radius
     if (slant < EDGE_SLANT) return null
-    return ray.multiplyScalar(behind / (along + Math.sqrt(inside))).add(camera.position).normalize()
+    return ray
+      .multiplyScalar(behind / (along + Math.sqrt(inside)))
+      .add(camera.position)
+      .normalize()
   }
 
   // ---- moving the camera ------------------------------------------------------------
@@ -109,7 +112,10 @@ export function createGlobeCamera({ globe, lowest, highest, reduced }) {
   function ease(now) {
     const share = reduced() ? 1 : 1 - Math.exp(-passed(now) / EASE_MS)
     const low = lowest()
-    if (low > floor) { floor = low; goal = Math.max(goal, low) }
+    if (low > floor) {
+      floor = low
+      goal = Math.max(goal, low)
+    }
     const altitude = altitudeNow()
     const off = Math.abs(Math.log(goal / altitude))
     if (off > 1e-6) move(off < 0.002 ? goal : altitude * (goal / altitude) ** share, hold)
@@ -120,7 +126,10 @@ export function createGlobeCamera({ globe, lowest, highest, reduced }) {
   function easeTo(altitude) {
     goal = altitude
     until = performance.now() + LISTEN_MS
-    if (!frame) { last = performance.now(); frame = requestAnimationFrame(ease) }
+    if (!frame) {
+      last = performance.now()
+      frame = requestAnimationFrame(ease)
+    }
   }
 
   /** Glide on after a flick. `trail`: where the middle of the fingers was, [{ x, y, time }]. */
@@ -165,7 +174,10 @@ export function createGlobeCamera({ globe, lowest, highest, reduced }) {
 
   /** `factor` < 1 goes closer. With a point of the page, the place under it stays under it. */
   function zoomBy(factor, clientX, clientY) {
-    if (goal === null) { stop(); take() }
+    if (goal === null) {
+      stop()
+      take()
+    }
     const point = clientX === undefined ? null : screenPoint(clientX, clientY)
     const ground = point && groundAt(point)
     hold = ground && { ...point, ground }
@@ -187,7 +199,10 @@ export function createGlobeCamera({ globe, lowest, highest, reduced }) {
   }
   /** Take hold of the ground with the fingers that are down now: one drags it, two zoom as well. */
   const grab = ({ timeStamp: time }) => {
-    if (!fingers.size || (fingers.size === 1 && controls.enableRotate)) { held = null; return }
+    if (!fingers.size || (fingers.size === 1 && controls.enableRotate)) {
+      held = null
+      return
+    }
     const { x, y, spread } = between()
     held = { ground: groundAt({ x, y }), reach: altitudeNow() * spread, trail: [{ x, y, time }] } // height times spread stays the same
   }
@@ -208,13 +223,21 @@ export function createGlobeCamera({ globe, lowest, highest, reduced }) {
     if (!held) return
     const at = between()
     held.trail.push({ x: at.x, y: at.y, time: event.timeStamp })
-    move(fingers.size > 1 ? within(held.reach / at.spread) : altitudeNow(), held.ground && { ...at, ground: held.ground })
+    move(
+      fingers.size > 1 ? within(held.reach / at.spread) : altitudeNow(),
+      held.ground && { ...at, ground: held.ground },
+    )
   }
   const onUp = (event) => {
     if (!fingers.has(event.pointerId)) return
     const pinched = fingers.size > 1
     const trail = held?.trail
-    const tap = press && event.isPrimary && event.type === 'pointerup' && !pinched && Math.hypot(event.clientX - press.x, event.clientY - press.y) < TAP.slop
+    const tap =
+      press &&
+      event.isPrimary &&
+      event.type === 'pointerup' &&
+      !pinched &&
+      Math.hypot(event.clientX - press.x, event.clientY - press.y) < TAP.slop
     press = null
     fingers.delete(event.pointerId)
     grab(event) // with the finger that is left, if any

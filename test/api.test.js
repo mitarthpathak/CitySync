@@ -16,10 +16,17 @@ let server;
 let base;
 before(async () => {
   await startScheduler();
-  await new Promise((resolve) => { server = app.listen(0, '127.0.0.1', resolve); });
+  await new Promise((resolve) => {
+    server = app.listen(0, '127.0.0.1', resolve);
+  });
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => { stopScheduler(); closeStreams(); server.closeAllConnections(); server.close(); });
+after(() => {
+  stopScheduler();
+  closeStreams();
+  server.closeAllConnections();
+  server.close();
+});
 const get = async (path) => {
   const res = await fetch(base + path);
   return { status: res.status, headers: res.headers, body: await res.json() };
@@ -42,8 +49,15 @@ test('/events: a wider local radius never shows less', async () => {
   assert.ok(small < large);
 });
 
-test('bad input is a 400 that names the problem, not someone else\'s data', async () => {
-  for (const [query, word] of [['scope=mars', 'scope'], ['layers=zzz', 'zzz'], ['scope=local&lat=5', 'together'], ['scope=local&lat=95&lng=0', 'lat'], ['scope=local&radius=999', 'radius'], ['minSeverity=9', 'minSeverity']]) {
+test("bad input is a 400 that names the problem, not someone else's data", async () => {
+  for (const [query, word] of [
+    ['scope=mars', 'scope'],
+    ['layers=zzz', 'zzz'],
+    ['scope=local&lat=5', 'together'],
+    ['scope=local&lat=95&lng=0', 'lat'],
+    ['scope=local&radius=999', 'radius'],
+    ['minSeverity=9', 'minSeverity'],
+  ]) {
     const { status, body } = await get(`/events?${query}`);
     assert.equal(status, 400, query);
     assert.ok(body.error.includes(word), body.error);
@@ -60,7 +74,8 @@ test('/events.geojson is [lng, lat] GeoJSON', async () => {
 test('/api/local and /api/globe answer in the contract envelope', async () => {
   for (const path of ['/api/local?lat=26.9&lng=75.8', '/api/globe']) {
     const { body } = await get(path);
-    for (const key of ['ok', 'generatedAt', 'source', 'tag', 'stale', 'confidence', 'data']) assert.ok(key in body, `${path} ${key}`);
+    for (const key of ['ok', 'generatedAt', 'source', 'tag', 'stale', 'confidence', 'data'])
+      assert.ok(key in body, `${path} ${key}`);
     assert.equal(body.tag, 'ESTIMATED');
   }
   const { data } = (await get('/api/local')).body;
@@ -79,9 +94,15 @@ test('unknown paths are JSON 404s; unchanged answers are 304s', async () => {
   assert.equal((await get('/api/nope')).status, 404);
   assert.equal((await get('/api/wards/nope')).status, 404);
   // node:http, because fetch() adds "Cache-Control: no-cache" to conditional requests
-  const request = (headers) => new Promise((resolve, reject) => {
-    http.get(`${base}/events`, { headers }, (res) => { res.resume(); res.on('end', () => resolve(res)); }).on('error', reject);
-  });
+  const request = (headers) =>
+    new Promise((resolve, reject) => {
+      http
+        .get(`${base}/events`, { headers }, (res) => {
+          res.resume();
+          res.on('end', () => resolve(res));
+        })
+        .on('error', reject);
+    });
   const first = await request({});
   const again = await request({ 'If-None-Match': first.headers.etag, 'Cache-Control': 'max-age=0' });
   assert.equal(again.statusCode, 304);

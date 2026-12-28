@@ -12,8 +12,17 @@ export default function Brief({ brief }) {
     <section className="mb-card mb-brief" aria-label="Brief">
       {rows.map(([title, Icon, items]) => (
         <div key={title}>
-          <i><Icon /></i>
-          <div><h3>{title}</h3><ul>{items.map((text) => <li key={text}>{text}</li>)}</ul></div>
+          <i>
+            <Icon />
+          </i>
+          <div>
+            <h3>{title}</h3>
+            <ul>
+              {items.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+          </div>
         </div>
       ))}
     </section>

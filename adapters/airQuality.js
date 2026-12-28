@@ -15,7 +15,8 @@ const URL =
 /** Real current air quality at Amer (Open-Meteo, or FMI's SILAM when that is down). One event. */
 const fetchAirQuality = async () => [await withBackup(fromOpenMeteo, fromBackup)];
 
-const fromBackup = async () => amerEvent({ ...(await fetchBackupAirNow(AMER.lat, AMER.lng)), source: SOURCE, sourceUrl: SOURCE_URL });
+const fromBackup = async () =>
+  amerEvent({ ...(await fetchBackupAirNow(AMER.lat, AMER.lng)), source: SOURCE, sourceUrl: SOURCE_URL });
 
 async function fromOpenMeteo() {
   const data = await fetchJson(URL);

@@ -30,7 +30,8 @@ export function useGlobalEvents(active = true) {
 }
 
 /** Only the serious ones, for the front page. */
-export const useSeriousEvents = () => useResource(apiUrl('/events', { scope: 'global', minSeverity: 4 }), HEADLINES).data ?? EMPTY
+export const useSeriousEvents = () =>
+  useResource(apiUrl('/events', { scope: 'global', minSeverity: 4 }), HEADLINES).data ?? EMPTY
 
 /** Events within `radiusKm` of a point. */
 export function useLocalEvents({ lat, lng }, radiusKm) {
@@ -40,7 +41,10 @@ export function useLocalEvents({ lat, lng }, radiusKm) {
 
 /** Pulse, brief, possible links, conditions and official alerts for a point (GET /api/local). */
 export function useArea({ lat, lng, admin }, radiusKm) {
-  const { data, ...rest } = useResource(apiUrl('/api/local', { lat, lng, radius: radiusKm, admin: admin || null }), AREA)
+  const { data, ...rest } = useResource(
+    apiUrl('/api/local', { lat, lng, radius: radiusKm, admin: admin || null }),
+    AREA,
+  )
   return { area: data, ...rest }
 }
 

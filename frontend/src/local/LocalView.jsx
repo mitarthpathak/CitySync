@@ -15,9 +15,15 @@ export default function LocalView() {
     let cancelled = false
     fetch(`${API_BASE}/api/local`)
       .then((res) => res.json())
-      .then((body) => { if (!cancelled) setEnvelope(body) })
-      .catch((err) => { if (!cancelled) setError(err.message) })
-    return () => { cancelled = true }
+      .then((body) => {
+        if (!cancelled) setEnvelope(body)
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   if (error) return <p>Couldn&apos;t reach /api/local: {error}</p>
@@ -25,7 +31,10 @@ export default function LocalView() {
 
   return (
     <div>
-      <p><TagBadge tag={envelope.tag} /> {envelope.source} · confidence {envelope.confidence} {envelope.stale ? '· stale' : ''}</p>
+      <p>
+        <TagBadge tag={envelope.tag} /> {envelope.source} · confidence {envelope.confidence}{' '}
+        {envelope.stale ? '· stale' : ''}
+      </p>
       <pre>{JSON.stringify(envelope.data, null, 2)}</pre>
     </div>
   )

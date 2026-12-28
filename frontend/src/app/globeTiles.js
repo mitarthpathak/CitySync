@@ -1,6 +1,21 @@
 import * as THREE from 'three'
 import { MAP_SOURCES } from '../lib/mapSources.js'
-import { MAP_EDGE, altitudeFor, ancestorOf, childrenOf, colLng, directionOf, focalPx, keyOf, levelFor, pickTiles, placeOf, rowLat, sharpnessFor, tileAt } from '../lib/tiles.js'
+import {
+  MAP_EDGE,
+  altitudeFor,
+  ancestorOf,
+  childrenOf,
+  colLng,
+  directionOf,
+  focalPx,
+  keyOf,
+  levelFor,
+  pickTiles,
+  placeOf,
+  rowLat,
+  sharpnessFor,
+  tileAt,
+} from '../lib/tiles.js'
 
 /**
  * The globe's surface as real map tiles, sharper the closer you get, down to single buildings.
@@ -32,7 +47,10 @@ const MAX_STRETCH = 1.5 // screen pixels per tile pixel at the closest: beyond t
 const PLAIN_FLOOR = 0.6 // without a server: close enough to tell all markers apart. The globe's own picture has no more to show
 const POLE_LEVEL = 7 // over a pole there is only the colour of the map's edge, so no closer than for this level
 const KEPT = { roomy: 320, tight: 200 } // tiles in memory per layer, a quarter of a megabyte each
-const PROBES = [{ level: 2, x: 1, y: 1 }, { level: 2, x: 2, y: 1 }]
+const PROBES = [
+  { level: 2, x: 1, y: 1 },
+  { level: 2, x: 2, y: 1 },
+]
 
 const sameBytes = async (a, b) => {
   if (a.size !== b.size) return false
@@ -61,7 +79,9 @@ async function decode(picture) {
  *  with the very same picture are not a map. */
 async function serves({ layers: [{ url }] }) {
   try {
-    const [a, b] = await Promise.all(PROBES.map((tile) => fetchPicture(url(tile), AbortSignal.timeout(PROBE_TIMEOUT_MS))))
+    const [a, b] = await Promise.all(
+      PROBES.map((tile) => fetchPicture(url(tile), AbortSignal.timeout(PROBE_TIMEOUT_MS))),
+    )
     return !(await sameBytes(a, b))
   } catch {
     return false
@@ -100,7 +120,10 @@ function tileGeometry({ level, x, y }, centre, radius) {
 }
 
 /** One set of tiles from one service: the map itself, or the names over it. */
-function createLayer({ url, maxLevel, sharpness, photo = false, blank, labels = false }, { radius, renderer, kept, reduced, changed }) {
+function createLayer(
+  { url, maxLevel, sharpness, photo = false, blank, labels = false },
+  { radius, renderer, kept, reduced, changed },
+) {
   const group = new THREE.Group()
   const tiles = new Map() // key -> entry; an entry has a mesh once its picture is on the graphics card
   const loading = new Set()
@@ -112,7 +135,8 @@ function createLayer({ url, maxLevel, sharpness, photo = false, blank, labels = 
 
   const entryOf = (tile) => {
     const key = keyOf(tile)
-    if (!tiles.has(key)) tiles.set(key, { key, tile, state: 'waiting', mesh: null, tries: 0, retryAt: 0, shownAt: null, usedAt: 0 })
+    if (!tiles.has(key))
+      tiles.set(key, { key, tile, state: 'waiting', mesh: null, tries: 0, retryAt: 0, shownAt: null, usedAt: 0 })
     return tiles.get(key)
   }
 
@@ -138,7 +162,8 @@ function createLayer({ url, maxLevel, sharpness, photo = false, blank, labels = 
         arrived.push(entry)
       }
     } catch {
-      if (stop.signal.aborted) { // nobody is looking there any more
+      if (stop.signal.aborted) {
+        // nobody is looking there any more
         if (tiles.get(entry.key) === entry) tiles.delete(entry.key)
       } else {
         const wait = RETRY_MS * 2 ** Math.min(entry.tries++, 4)
@@ -165,10 +190,16 @@ function createLayer({ url, maxLevel, sharpness, photo = false, blank, labels = 
     texture.needsUpdate = true
     renderer.initTexture(texture)
 
-    const centre = directionOf((rowLat(tile.level, tile.y) + rowLat(tile.level, tile.y + 1)) / 2, colLng(tile.level, tile.x + 0.5))
+    const centre = directionOf(
+      (rowLat(tile.level, tile.y) + rowLat(tile.level, tile.y + 1)) / 2,
+      colLng(tile.level, tile.x + 0.5),
+    )
     // Drawn from coarse to fine without looking at depth: the globe underneath hides what is behind it.
     const Material = labels ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial
-    const mesh = new THREE.Mesh(tileGeometry(tile, centre, radius), new Material({ map: texture, transparent: true, opacity: 0, depthTest: false, depthWrite: false }))
+    const mesh = new THREE.Mesh(
+      tileGeometry(tile, centre, radius),
+      new Material({ map: texture, transparent: true, opacity: 0, depthTest: false, depthWrite: false }),
+    )
     mesh.position.set(centre.x * radius, centre.y * radius, centre.z * radius)
     mesh.renderOrder = tile.level
     mesh.frustumCulled = false // pickTiles only names tiles that are in view
@@ -200,35 +231,58 @@ function createLayer({ url, maxLevel, sharpness, photo = false, blank, labels = 
   function tidy(useful) {
     const ready = [...tiles.values()].filter((entry) => entry.mesh)
     if (ready.length > kept) {
-      ready.filter((entry) => !useful.has(entry.key)).sort((a, b) => a.usedAt - b.usedAt).slice(0, ready.length - Math.round(kept * 0.85)).forEach(free)
+      ready
+        .filter((entry) => !useful.has(entry.key))
+        .sort((a, b) => a.usedAt - b.usedAt)
+        .slice(0, ready.length - Math.round(kept * 0.85))
+        .forEach(free)
     }
-    if (tiles.size > kept * 12) for (const entry of [...tiles.values()]) if (!entry.mesh && !loading.has(entry) && !useful.has(entry.key)) tiles.delete(entry.key)
+    if (tiles.size > kept * 12)
+      for (const entry of [...tiles.values()])
+        if (!entry.mesh && !loading.has(entry) && !useful.has(entry.key)) tiles.delete(entry.key)
   }
 
   return {
     group,
     loading,
     load,
-    get queue() { return queue },
+    get queue() {
+      return queue
+    },
 
     /** Decide what to show and what to fetch for this view. Returns whether the view is complete and still changing. */
     update(view, { now, width, height, opacity }) {
       group.visible = true
-      arrived.splice(0, UPLOADS).forEach((entry) => { if (tiles.get(entry.key) === entry) materialise(entry) })
+      arrived.splice(0, UPLOADS).forEach((entry) => {
+        if (tiles.get(entry.key) === entry) materialise(entry)
+      })
 
       const find = (tile) => tiles.get(keyOf(tile))
       const exists = (tile) => find(tile)?.state !== 'empty'
       // The square root is a compromise: twice as fine a screen gets twice as many tiles, not four times.
-      const fine = sharpnessFor(width, height, photo && !navigator.connection?.saveData ? sharpness / Math.sqrt(renderer.getPixelRatio()) : sharpness, MOST_IN_VIEW)
+      const fine = sharpnessFor(
+        width,
+        height,
+        photo && !navigator.connection?.saveData ? sharpness / Math.sqrt(renderer.getPixelRatio()) : sharpness,
+        MOST_IN_VIEW,
+      )
       // Names that run across two tiles only fit together if both are of the same level.
-      const level = labels && Math.min(maxLevel, Math.max(MIN_LEVEL, levelFor(view.altitude, placeOf(view.camera).lat, fine, view.focal)))
-      const wanted = pickTiles(view, labels ? { minLevel: MIN_LEVEL, maxLevel: level, sharpness: 0, exists } : { minLevel: MIN_LEVEL, maxLevel, sharpness: fine, exists })
+      const level =
+        labels &&
+        Math.min(maxLevel, Math.max(MIN_LEVEL, levelFor(view.altitude, placeOf(view.camera).lat, fine, view.focal)))
+      const wanted = pickTiles(
+        view,
+        labels
+          ? { minLevel: MIN_LEVEL, maxLevel: level, sharpness: 0, exists }
+          : { minLevel: MIN_LEVEL, maxLevel, sharpness: fine, exists },
+      )
       const useful = new Set()
       const show = new Set()
       const asked = new Map()
       const ask = (entry, priority) => {
         useful.add(entry.key)
-        if (entry.state === 'waiting' || (entry.state === 'failed' && now >= entry.retryAt)) asked.set(entry, Math.min(priority, asked.get(entry) ?? Infinity))
+        if (entry.state === 'waiting' || (entry.state === 'failed' && now >= entry.retryAt))
+          asked.set(entry, Math.min(priority, asked.get(entry) ?? Infinity))
       }
       let missing = 0
 
@@ -250,16 +304,23 @@ function createLayer({ url, maxLevel, sharpness, photo = false, blank, labels = 
         } else {
           missing++
           ask(entry, tile.angle)
-          if (!labels && tile.level - MIN_LEVEL >= HEAD_START && (!above || tile.level - above.tile.level > HEAD_START)) ask(entryOf(ancestorOf(tile, HEAD_START)), -1)
+          if (!labels && tile.level - MIN_LEVEL >= HEAD_START && (!above || tile.level - above.tile.level > HEAD_START))
+            ask(entryOf(ancestorOf(tile, HEAD_START)), -1)
         }
-        const finer = childrenOf(tile).map(find).filter((child) => child?.mesh)
+        const finer = childrenOf(tile)
+          .map(find)
+          .filter((child) => child?.mesh)
         finer.forEach((child) => show.add(child))
         if (above && !(labels && finer.length)) show.add(above)
       }
       // Names must not be written twice: a coarser tile that still has to help out replaces those within it.
       if (labels) {
         for (const entry of [...show]) {
-          for (let up = 1; up <= NAMES_REACH + 1; up++) if (show.has(find(ancestorOf(entry.tile, up)))) { show.delete(entry); break }
+          for (let up = 1; up <= NAMES_REACH + 1; up++)
+            if (show.has(find(ancestorOf(entry.tile, up)))) {
+              show.delete(entry)
+              break
+            }
         }
       }
 
@@ -283,7 +344,8 @@ function createLayer({ url, maxLevel, sharpness, photo = false, blank, labels = 
 
     /** The closest level with a real picture of this place, as far as we know. */
     deepest(lat, lng) {
-      for (let level = MIN_LEVEL + 1; level <= maxLevel; level++) if (tiles.get(keyOf(tileAt(lat, lng, level)))?.state === 'empty') return level - 1
+      for (let level = MIN_LEVEL + 1; level <= maxLevel; level++)
+        if (tiles.get(keyOf(tileAt(lat, lng, level)))?.state === 'empty') return level - 1
       return maxLevel
     },
 
@@ -331,12 +393,26 @@ export function createGlobeTiles({ scene, renderer, radius, reduced = false, onS
     stack.asking = true
     clearTimeout(stack.timer)
     let source = null
-    for (const candidate of MAP_SOURCES[stack.mode]) if (await serves(candidate)) { source = candidate; break }
+    for (const candidate of MAP_SOURCES[stack.mode])
+      if (await serves(candidate)) {
+        source = candidate
+        break
+      }
     stack.asking = false
     if (closed) return
     stack.source = source
     if (source) {
-      stack.layers = source.layers.map((layer) => createLayer(layer, { radius, renderer, kept, reduced, changed: () => { changed = true } }))
+      stack.layers = source.layers.map((layer) =>
+        createLayer(layer, {
+          radius,
+          renderer,
+          kept,
+          reduced,
+          changed: () => {
+            changed = true
+          },
+        }),
+      )
       stack.layers.forEach((layer) => scene.add(layer.group))
       changed = true
     } else stack.timer = setTimeout(() => open(stack), REOPEN_MS)
@@ -346,7 +422,10 @@ export function createGlobeTiles({ scene, renderer, radius, reduced = false, onS
   window.addEventListener('online', reopen)
 
   // Groups are drawn in this order, all of them before the night side, the ripples and the markers.
-  const raise = (stack, order) => stack.layers.forEach((layer, i) => { layer.group.renderOrder = order + i })
+  const raise = (stack, order) =>
+    stack.layers.forEach((layer, i) => {
+      layer.group.renderOrder = order + i
+    })
 
   function setMode(mode) {
     if (active?.mode === mode) return
@@ -372,7 +451,9 @@ export function createGlobeTiles({ scene, renderer, radius, reduced = false, onS
       camera: { x: at.x / radius, y: at.y / radius, z: at.z / radius },
       altitude: at.length() / radius - 1,
       focal: focalPx(height, camera.fov),
-      planes: frustum.planes.slice(0, 4).map(({ normal: { x, y, z }, constant }) => ({ x, y, z, d: constant / radius })),
+      planes: frustum.planes
+        .slice(0, 4)
+        .map(({ normal: { x, y, z }, constant }) => ({ x, y, z, d: constant / radius })),
     }
   }
 
@@ -383,11 +464,21 @@ export function createGlobeTiles({ scene, renderer, radius, reduced = false, onS
     update(camera, { width, height, names = 1 }) {
       const now = performance.now()
       const { x, y, z } = camera.position
-      const still = last && last.x === x && last.y === y && last.z === z && last.width === width && last.height === height && last.names === names
+      const still =
+        last &&
+        last.x === x &&
+        last.y === y &&
+        last.z === z &&
+        last.width === width &&
+        last.height === height &&
+        last.names === names
       if (still && !changed) return
       last = { x, y, z, width, height, names }
       changed = false
-      if (leaving && (now > leaveBy || !leaving.layers.length)) { leaving.layers.forEach((layer) => layer.hide()); leaving = null }
+      if (leaving && (now > leaveBy || !leaving.layers.length)) {
+        leaving.layers.forEach((layer) => layer.hide())
+        leaving = null
+      }
       if (leaving) changed = true
       if (!active?.layers.length) return
 
@@ -396,7 +487,10 @@ export function createGlobeTiles({ scene, renderer, radius, reduced = false, onS
       let complete = true
       active.layers.forEach((layer, i) => {
         const isNames = active.source.layers[i].labels
-        if (isNames && names <= 0) { layer.hide(); return }
+        if (isNames && names <= 0) {
+          layer.hide()
+          return
+        }
         const state = layer.update(view, { now, width, height, opacity: isNames ? names : 1 })
         if (!isNames && !state.complete) complete = false
         if (state.busy) changed = true
@@ -404,7 +498,9 @@ export function createGlobeTiles({ scene, renderer, radius, reduced = false, onS
       if (complete && leaving) leaveBy = Math.min(leaveBy, now + FADE_MS)
 
       let free = LOADS - active.layers.reduce((sum, layer) => sum + layer.loading.size, 0)
-      const queue = active.layers.flatMap((layer) => (layer.group.visible ? layer.queue.map((item) => ({ ...item, layer })) : []))
+      const queue = active.layers.flatMap((layer) =>
+        layer.group.visible ? layer.queue.map((item) => ({ ...item, layer })) : [],
+      )
       for (const { layer, entry } of queue.sort((a, b) => a.priority - b.priority)) {
         if (free-- <= 0) break
         layer.load(entry)
@@ -422,7 +518,10 @@ export function createGlobeTiles({ scene, renderer, radius, reduced = false, onS
     dispose() {
       closed = true
       window.removeEventListener('online', reopen)
-      stacks.forEach((stack) => { clearTimeout(stack.timer); stack.layers.forEach((layer) => layer.dispose()) })
+      stacks.forEach((stack) => {
+        clearTimeout(stack.timer)
+        stack.layers.forEach((layer) => layer.dispose())
+      })
       stacks.clear()
     },
   }

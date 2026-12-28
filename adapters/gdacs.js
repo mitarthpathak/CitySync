@@ -18,12 +18,14 @@ const decode = (s) =>
   String(s ?? '')
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/&(#x?[0-9a-f]+|\w+);/gi, (m, e) => {
-      if (e[0] === '#') return String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1)));
+      if (e[0] === '#')
+        return String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1)));
       return ENTITIES[e.toLowerCase()] ?? m;
     })
     .trim();
 
-const blocks = (xml, name) => xml.match(new RegExp(`<(?:\\w+:)?${name}[\\s>][\\s\\S]*?</(?:\\w+:)?${name}>`, 'gi')) ?? [];
+const blocks = (xml, name) =>
+  xml.match(new RegExp(`<(?:\\w+:)?${name}[\\s>][\\s\\S]*?</(?:\\w+:)?${name}>`, 'gi')) ?? [];
 function tag(xml, name) {
   const m = new RegExp(`<(?:\\w+:)?${name}(?:\\s[^>]*)?>([\\s\\S]*?)</(?:\\w+:)?${name}>`, 'i').exec(xml);
   return m ? decode(m[1]) : '';
@@ -59,7 +61,12 @@ function parseItem(item) {
 }
 
 const EVENT_NAME = {
-  EQ: 'Earthquake', TC: 'Tropical cyclone', FL: 'Flood', VO: 'Volcano', DR: 'Drought', WF: 'Wildfire',
+  EQ: 'Earthquake',
+  TC: 'Tropical cyclone',
+  FL: 'Flood',
+  VO: 'Volcano',
+  DR: 'Drought',
+  WF: 'Wildfire',
 };
 
 const KIND = { EQ: 'earthquake', TC: 'cyclone', FL: 'flood', VO: 'volcano', DR: 'drought', WF: 'wildfire' };

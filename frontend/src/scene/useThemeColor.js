@@ -6,7 +6,12 @@ export function useThemeColor(color) {
     if (!color) return undefined
     const metas = [...document.querySelectorAll('meta[name="theme-color"]')]
     const before = metas.map((m) => m.content)
-    metas.forEach((m) => { m.content = color })
-    return () => metas.forEach((m, i) => { m.content = before[i] })
+    metas.forEach((m) => {
+      m.content = color
+    })
+    return () =>
+      metas.forEach((m, i) => {
+        m.content = before[i]
+      })
   }, [color])
 }

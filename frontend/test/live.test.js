@@ -3,28 +3,48 @@ import assert from 'node:assert/strict'
 
 // A page that can be hidden, a network that answers what the test wants, and a clock it controls.
 const pageEvents = {}
-globalThis.document = { hidden: false, addEventListener: (type, fn) => { pageEvents[type] = fn } }
-globalThis.window = { addEventListener: (type, fn) => { pageEvents[type] = fn } }
+globalThis.document = {
+  hidden: false,
+  addEventListener: (type, fn) => {
+    pageEvents[type] = fn
+  },
+}
+globalThis.window = {
+  addEventListener: (type, fn) => {
+    pageEvents[type] = fn
+  },
+}
 
 class FakeStream {
   static all = []
-  constructor(url) { this.url = url; this.on = {}; FakeStream.all.push(this) }
-  addEventListener(type, fn) { this.on[type] = fn }
-  close() { this.closed = true }
-  say(type, data) { this.on[type]({ type, data: JSON.stringify(data) }) }
+  constructor(url) {
+    this.url = url
+    this.on = {}
+    FakeStream.all.push(this)
+  }
+  addEventListener(type, fn) {
+    this.on[type] = fn
+  }
+  close() {
+    this.closed = true
+  }
+  say(type, data) {
+    this.on[type]({ type, data: JSON.stringify(data) })
+  }
 }
 globalThis.EventSource = FakeStream
 
 let requests = []
 let answer // (request) -> Response | Error | null (null: no answer yet; use request.reply later)
-globalThis.fetch = (url, { signal }) => new Promise((resolve, reject) => {
-  const request = { url, at: Date.now(), signal, reply: resolve, fail: reject }
-  signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
-  requests.push(request)
-  const result = answer(request)
-  if (result instanceof Error) reject(result)
-  else if (result) resolve(result)
-})
+globalThis.fetch = (url, { signal }) =>
+  new Promise((resolve, reject) => {
+    const request = { url, at: Date.now(), signal, reply: resolve, fail: reject }
+    signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+    requests.push(request)
+    const result = answer(request)
+    if (result instanceof Error) reject(result)
+    else if (result) resolve(result)
+  })
 const json = (body, init) => new Response(JSON.stringify(body), init)
 
 const { Resource, retryDelay } = await import('../src/lib/live.js')
@@ -37,7 +57,9 @@ async function pass(ms) {
     for (let i = 0; i < 12; i += 1) await null
   }
 }
-const settle = async () => { for (let i = 0; i < 12; i += 1) await null }
+const settle = async () => {
+  for (let i = 0; i < 12; i += 1) await null
+}
 
 let stops = []
 let clock = 1_800_000_000_000
@@ -81,7 +103,9 @@ test('phase: one failed request is not "reconnecting"; a long gap is', () => {
 test('connection: an answer to anyone clears the alarm, and a dropped question raises none', async () => {
   const c = createConnection()
   let changes = 0
-  c.subscribe(() => { changes += 1 })
+  c.subscribe(() => {
+    changes += 1
+  })
   c.asked('a')
   c.answered()
   assert.equal(c.getPhase(), 'live')
@@ -108,7 +132,11 @@ test('connection: an answer to anyone clears the alarm, and a dropped question r
 
 test('retry delay doubles, stops growing, and is never the same for everybody', () => {
   for (let i = 0; i < 50; i += 1) {
-    const [first, fourth, late] = [retryDelay(1, 1000, 30_000), retryDelay(4, 1000, 30_000), retryDelay(20, 1000, 30_000)]
+    const [first, fourth, late] = [
+      retryDelay(1, 1000, 30_000),
+      retryDelay(4, 1000, 30_000),
+      retryDelay(20, 1000, 30_000),
+    ]
     assert.ok(first >= 750 && first <= 1250, `${first}`)
     assert.ok(fourth >= 6000 && fourth <= 10_000, `${fourth}`)
     assert.ok(late >= 22_500 && late <= 37_500, `${late}`)
@@ -125,7 +153,10 @@ test('a blip is repaired within seconds and never shown', async () => {
   answer = () => (failures-- > 0 ? new TypeError('Failed to fetch') : json({ n: 2 }))
   await pass(30_000 + 5_000)
   assert.deepEqual(resource.getState().data, { n: 2 })
-  assert.ok(shown.every((s) => s.error === null), 'no error was ever shown')
+  assert.ok(
+    shown.every((s) => s.error === null),
+    'no error was ever shown',
+  )
   assert.equal(connection.getPhase(), 'live')
   assert.equal(requests.length, 4, 'first load, then one check with two quick repeats')
 })
@@ -211,7 +242,12 @@ test('stream: polls rarely while it works, refetches only for news, and replaces
   first.say('hello', { boot: 'b', version: 5, heartbeatMs: 20_000 })
   await pass(9_000)
   const start = requests.length // the first load, and one after the first hello
-  const beat = async (stream, times) => { for (let i = 0; i < times; i += 1) { await pass(20_000); stream.say('ping', { boot: 'b', version: 5 }) } }
+  const beat = async (stream, times) => {
+    for (let i = 0; i < times; i += 1) {
+      await pass(20_000)
+      stream.say('ping', { boot: 'b', version: 5 })
+    }
+  }
   await beat(first, 4)
   assert.equal(requests.length, start, 'pings are not news')
 
@@ -273,7 +309,10 @@ test('when the server is back, everyone who failed asks again at once', async ()
   const back = Date.now()
   while (!all.some((r) => r.getState().data)) await pass(250)
   await pass(500)
-  assert.ok(all.every((r) => r.getState().data), 'one answer brings all of them back')
+  assert.ok(
+    all.every((r) => r.getState().data),
+    'one answer brings all of them back',
+  )
   assert.ok(Date.now() - back < 20_000)
 })
 

@@ -8,8 +8,19 @@ export default function CountUp({ value, duration = 0.9 }) {
   const shown = useRef(0)
   const [text, setText] = useState(reduced ? value : 0)
   useEffect(() => {
-    if (reduced) { shown.current = value; setText(value); return undefined }
-    const run = animate(shown.current, value, { duration, ease: [0.16, 1, 0.3, 1], onUpdate: (v) => { shown.current = v; setText(Math.round(v)) } })
+    if (reduced) {
+      shown.current = value
+      setText(value)
+      return undefined
+    }
+    const run = animate(shown.current, value, {
+      duration,
+      ease: [0.16, 1, 0.3, 1],
+      onUpdate: (v) => {
+        shown.current = v
+        setText(Math.round(v))
+      },
+    })
     return () => run.stop()
   }, [value, duration, reduced])
   return <span aria-label={String(value)}>{text}</span>

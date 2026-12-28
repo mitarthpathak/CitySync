@@ -21,7 +21,17 @@ export function scoreWards(wards, events) {
     features: wards.features.map((f) => {
       const { hazard = 0, population = 0, facilities = 0 } = byWard.get(f.properties.ward_id) ?? {}
       const exposure = Math.round((population / mostPeople) * 100)
-      return { ...f, properties: { ...f.properties, hazard, exposure, impact: Math.round((hazard * exposure) / 100), population, facilities } }
+      return {
+        ...f,
+        properties: {
+          ...f.properties,
+          hazard,
+          exposure,
+          impact: Math.round((hazard * exposure) / 100),
+          population,
+          facilities,
+        },
+      }
     }),
   }
 }

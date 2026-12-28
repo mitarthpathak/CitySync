@@ -51,7 +51,11 @@ async function fetchCity(city, now) {
   const maxC = p.T2M_MAX[day];
   const rainMm = p.PRECTOTCORR[day];
   const iso = `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6, 8)}`;
-  const label = new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const label = new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
 
   return makeEvent({
     id: `climate-${slug(city.name)}-${day}`,
@@ -70,7 +74,7 @@ async function fetchCity(city, now) {
       city: city.name,
       country: city.country,
       date: iso,
-      note: 'Daily reanalysis value, published with a few days\' lag. Not live.',
+      note: "Daily reanalysis value, published with a few days' lag. Not live.",
       t2m_mean_c: meanC,
       t2m_max_c: maxC,
       precipitation_mm: rainMm,

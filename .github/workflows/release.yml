@@ -1,0 +1,41 @@
+name: Release
+
+# Run by hand from the Actions tab, on master. Publishes the version in
+# package.json; see docs/releasing.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      - name: Read the version and its notes
+        run: |
+          version=$(node -p "require('./package.json').version")
+          node scripts/release-notes.mjs "$version" > "$RUNNER_TEMP/notes.md"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" --silent 2>/dev/null; then
+            echo "::error::v$version already exists. Raise the version in package.json first."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: npm ci && npm ci --prefix frontend
+      - run: npm run check
+      - name: Publish the GitHub release
+        run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "CitySync $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

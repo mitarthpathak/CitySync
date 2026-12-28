@@ -18,7 +18,14 @@ function fetchExposure() {
     const ward = wardAt(f.lat, f.lng);
     if (!ward) continue;
     const { ward_id: id, ward_name: name } = ward.properties;
-    if (!groups.has(id)) groups.set(id, { id, name, counts: { hospital: 0, school: 0, bus_station: 0, marketplace: 0 }, lat: f.lat, lng: f.lng });
+    if (!groups.has(id))
+      groups.set(id, {
+        id,
+        name,
+        counts: { hospital: 0, school: 0, bus_station: 0, marketplace: 0 },
+        lat: f.lat,
+        lng: f.lng,
+      });
     const g = groups.get(id);
     g.counts[f.kind] = (g.counts[f.kind] ?? 0) + 1;
   }

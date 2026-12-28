@@ -6,7 +6,11 @@ export default function LocateToast({ locating, note, dismissNote }) {
   return (
     <p className="mb-toast" role="status">
       <span>{locating ? 'Finding you…' : note}</span>
-      {note && <button type="button" onClick={dismissNote} aria-label="Dismiss"><X /></button>}
+      {note && (
+        <button type="button" onClick={dismissNote} aria-label="Dismiss">
+          <X />
+        </button>
+      )}
     </p>
   )
 }

@@ -13,9 +13,12 @@ const places = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'pl
 const HOUR_MS = 3600 * 1000;
 
 const EVIDENCE = {
-  citywide: 'https://timesofindia.indiatimes.com/city/jaipur/heavy-rain-cools-jaipur-floods-roads-and-disrupts-traffic/articleshow/132720127.cms',
-  jagatpura: 'https://timesofindia.indiatimes.com/city/jaipur/open-choked-drain-worsens-waterlogging-near-jagatpura-mall/amp_articleshow/131123757.cms',
-  mansarovar: 'https://www.livehindustan.com/rajasthan/jaipur/jaipur-rain-road-collapse-10-feet-deep-sinkhole-car-fell-mansarovar-gopalpura-bypass-201783352541455.html',
+  citywide:
+    'https://timesofindia.indiatimes.com/city/jaipur/heavy-rain-cools-jaipur-floods-roads-and-disrupts-traffic/articleshow/132720127.cms',
+  jagatpura:
+    'https://timesofindia.indiatimes.com/city/jaipur/open-choked-drain-worsens-waterlogging-near-jagatpura-mall/amp_articleshow/131123757.cms',
+  mansarovar:
+    'https://www.livehindustan.com/rajasthan/jaipur/jaipur-rain-road-collapse-10-feet-deep-sinkhole-car-fell-mansarovar-gopalpura-bypass-201783352541455.html',
 };
 function evidenceFor(name) {
   const lower = name.toLowerCase();
@@ -34,12 +37,19 @@ const fetchRain = () => withBackup(fetchModelRain, fetchBackupRain);
 async function fetchModelRain() {
   const points = CELLS.map((c) => c.split(','));
   const data = await fetchJson(
-    `https://api.open-meteo.com/v1/forecast?latitude=${points.map(([lat]) => lat)}&longitude=${points.map(([, lng]) => lng)}`
-    + `&hourly=precipitation,precipitation_probability&past_hours=${H.memoryHours}&forecast_hours=${H.nextHours + 1}&timeformat=unixtime&timezone=GMT`,
+    `https://api.open-meteo.com/v1/forecast?latitude=${points.map(([lat]) => lat)}&longitude=${points.map(([, lng]) => lng)}` +
+      `&hourly=precipitation,precipitation_probability&past_hours=${H.memoryHours}&forecast_hours=${H.nextHours + 1}&timeformat=unixtime&timezone=GMT`,
   );
   const list = Array.isArray(data) ? data : [data];
-  if (list.length !== CELLS.length || !list.every((d) => Array.isArray(d.hourly?.time))) throw new Error('unexpected payload: missing hourly rain');
-  const rain = list.map(({ hourly: h }) => h.time.map((t, i) => ({ at: t * 1000, mm: h.precipitation?.[i] ?? 0, probPct: h.precipitation_probability?.[i] ?? null })));
+  if (list.length !== CELLS.length || !list.every((d) => Array.isArray(d.hourly?.time)))
+    throw new Error('unexpected payload: missing hourly rain');
+  const rain = list.map(({ hourly: h }) =>
+    h.time.map((t, i) => ({
+      at: t * 1000,
+      mm: h.precipitation?.[i] ?? 0,
+      probPct: h.precipitation_probability?.[i] ?? null,
+    })),
+  );
   return { source: 'Open-Meteo', rainOf: new Map(CELLS.map((c, i) => [c, rain[i]])) };
 }
 
@@ -49,8 +59,15 @@ async function fetchModelRain() {
  */
 async function fetchBackupRain() {
   const { hours, sources } = await fetchBackupWeather(26.9, 75.8);
-  const rain = hours.map((h) => ({ at: Date.parse(h.at), mm: h.precipMm ?? typicalRainMm(h.weatherCode), probPct: h.precipProbPct }));
-  return { source: [...new Set([sources.past, sources.ahead])].filter(Boolean).join(' + '), rainOf: new Map(CELLS.map((c) => [c, rain])) };
+  const rain = hours.map((h) => ({
+    at: Date.parse(h.at),
+    mm: h.precipMm ?? typicalRainMm(h.weatherCode),
+    probPct: h.precipProbPct,
+  }));
+  return {
+    source: [...new Set([sources.past, sources.ahead])].filter(Boolean).join(' + '),
+    rainOf: new Map(CELLS.map((c) => [c, rain])),
+  };
 }
 
 /** Water on the ground (fading) and expected (weighted by its probability), in mm. */

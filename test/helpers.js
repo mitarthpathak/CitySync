@@ -8,7 +8,16 @@ let n = 0;
 const event = (over = {}) => {
   n += 1;
   return makeEvent({
-    id: `e${n}`, type: 'weather', title: `event ${n}`, ...JAIPUR, timestamp: new Date().toISOString(), severity: 1, source: 'test', isSimulated: false, raw: {}, ...over,
+    id: `e${n}`,
+    type: 'weather',
+    title: `event ${n}`,
+    ...JAIPUR,
+    timestamp: new Date().toISOString(),
+    severity: 1,
+    source: 'test',
+    isSimulated: false,
+    raw: {},
+    ...over,
   });
 };
 
@@ -18,13 +27,51 @@ const hoursAround = (nowMs, patch = () => ({})) => {
   const base = Math.floor(nowMs / HOUR) * HOUR;
   return Array.from({ length: 49 }, (_, i) => {
     const k = i - 24;
-    return { at: new Date(base + k * HOUR).toISOString(), tempC: 20, feelsLikeC: 20, precipProbPct: 0, precipMm: 0, windKmh: 10, weatherCode: 0, label: 'Clear sky', ...patch(k) };
+    return {
+      at: new Date(base + k * HOUR).toISOString(),
+      tempC: 20,
+      feelsLikeC: 20,
+      precipProbPct: 0,
+      precipMm: 0,
+      windKmh: 10,
+      weatherCode: 0,
+      label: 'Clear sky',
+      ...patch(k),
+    };
   });
 };
 
 const conditions = ({ weather, aqi, hours } = {}) => ({
-  weather: { data: weather || hours ? { utcOffsetSeconds: 0, current: weather ? { tempC: 20, feelsLikeC: 20, windKmh: 12, gustKmh: 15, precipMm: 0, weatherCode: 0, label: 'Clear sky', ...weather } : null, hours: hours ?? [] } : null, fetchedAt: null, error: null, pending: false },
-  air: { data: aqi === undefined ? null : { utcOffsetSeconds: 0, current: { aqi }, hours: [] }, fetchedAt: null, error: null, pending: false },
+  weather: {
+    data:
+      weather || hours
+        ? {
+            utcOffsetSeconds: 0,
+            current: weather
+              ? {
+                  tempC: 20,
+                  feelsLikeC: 20,
+                  windKmh: 12,
+                  gustKmh: 15,
+                  precipMm: 0,
+                  weatherCode: 0,
+                  label: 'Clear sky',
+                  ...weather,
+                }
+              : null,
+            hours: hours ?? [],
+          }
+        : null,
+    fetchedAt: null,
+    error: null,
+    pending: false,
+  },
+  air: {
+    data: aqi === undefined ? null : { utcOffsetSeconds: 0, current: { aqi }, hours: [] },
+    fetchedAt: null,
+    error: null,
+    pending: false,
+  },
 });
 const noAlerts = { covering: [], regional: [] };
 

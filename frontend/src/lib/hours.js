@@ -2,7 +2,10 @@
 
 /** Clock at the place itself, not in the reader's own time zone. */
 export const placeTime = (at, offsetSec, options) =>
-  new Date((typeof at === 'number' ? at : Date.parse(at)) + offsetSec * 1000).toLocaleString(undefined, { timeZone: 'UTC', ...options })
+  new Date((typeof at === 'number' ? at : Date.parse(at)) + offsetSec * 1000).toLocaleString(undefined, {
+    timeZone: 'UTC',
+    ...options,
+  })
 
 /** Index of the hour we are in now. */
 export function nowIndexOf(hours, now = Date.now()) {
@@ -42,7 +45,11 @@ export function emptyReason(key, hours, nowIndex, offsetSec) {
   const ahead = hours.slice(nowIndex)
   if (key !== 'precipProbPct' || ahead.length < 24 || !ahead.every(fallingIn)) return 'Not available right now.'
   const wet = ahead.find((h) => fallingIn(h) !== 'Dry')
-  const what = !wet ? 'No rain in the next 24 hours' : wet === ahead[0] ? `${fallingIn(wet)} now` : `${fallingIn(wet)} from ${placeTime(wet.at, offsetSec, { weekday: 'short', hour: 'numeric' })}`
+  const what = !wet
+    ? 'No rain in the next 24 hours'
+    : wet === ahead[0]
+      ? `${fallingIn(wet)} now`
+      : `${fallingIn(wet)} from ${placeTime(wet.at, offsetSec, { weekday: 'short', hour: 'numeric' })}`
   return `${what}. This forecast comes without percentages.`
 }
 

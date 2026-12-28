@@ -17,7 +17,9 @@ export function useLocalModel(location, radiusKm, onSelectEvent) {
   // Right after the server started, "nothing here" may only mean that its sources have not answered yet.
   const loading = asking || (events.length === 0 && health.waitingSources > 0)
 
-  const [layers, setLayers] = useState(() => readStored(LAYERS_KEY) ?? Object.fromEntries(HIDDEN_BY_DEFAULT.map((id) => [id, false])))
+  const [layers, setLayers] = useState(
+    () => readStored(LAYERS_KEY) ?? Object.fromEntries(HIDDEN_BY_DEFAULT.map((id) => [id, false])),
+  )
   useEffect(() => writeStored(LAYERS_KEY, layers), [layers])
   const toggleLayer = (id) => setLayers((old) => ({ ...old, [id]: old[id] === false }))
 
@@ -32,11 +34,31 @@ export function useLocalModel(location, radiusKm, onSelectEvent) {
   }, [events, scoredWards])
 
   /** Open the event behind a pulse factor or a piece of evidence. */
-  const openById = useCallback((id) => {
-    const all = [...events, ...(area?.alerts.covering ?? []).map((a) => a.event), ...(area?.alerts.regional ?? []).map((a) => a.event)]
-    const event = all.find((e) => e.id === id)
-    if (event) onSelectEvent(event)
-  }, [events, area, onSelectEvent])
+  const openById = useCallback(
+    (id) => {
+      const all = [
+        ...events,
+        ...(area?.alerts.covering ?? []).map((a) => a.event),
+        ...(area?.alerts.regional ?? []).map((a) => a.event),
+      ]
+      const event = all.find((e) => e.id === id)
+      if (event) onSelectEvent(event)
+    },
+    [events, area, onSelectEvent],
+  )
 
-  return { events, loading, area, error, lastUpdated, health, layers, toggleLayer, hasWards, scoredWards, counts, openById }
+  return {
+    events,
+    loading,
+    area,
+    error,
+    lastUpdated,
+    health,
+    layers,
+    toggleLayer,
+    hasWards,
+    scoredWards,
+    counts,
+    openById,
+  }
 }

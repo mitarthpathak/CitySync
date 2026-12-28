@@ -10,7 +10,10 @@ export default function AreaAlerts({ alerts, onSelectEvent }) {
   if (rows.length === 0) return null
   return (
     <section className="cp-card cp-alerts" aria-label="Official alerts">
-      <p className="cp-label"><Siren aria-hidden="true" />Official alerts</p>
+      <p className="cp-label">
+        <Siren aria-hidden="true" />
+        Official alerts
+      </p>
       <ul>
         {rows.map(({ event, basis, covers }) => (
           <li key={event.id}>

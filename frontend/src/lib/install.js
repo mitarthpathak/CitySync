@@ -2,14 +2,23 @@
 // module and the offer is kept until the menu wants it.
 let offer = null
 const listeners = new Set()
-const set = (next) => { offer = next; listeners.forEach((fn) => fn()) }
+const set = (next) => {
+  offer = next
+  listeners.forEach((fn) => fn())
+}
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); set(e) })
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault()
+    set(e)
+  })
   window.addEventListener('appinstalled', () => set(null))
 }
 
-export const subscribeInstall = (fn) => { listeners.add(fn); return () => listeners.delete(fn) }
+export const subscribeInstall = (fn) => {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
 export const canInstall = () => offer !== null
 export async function install() {
   const current = offer

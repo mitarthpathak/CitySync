@@ -14,8 +14,10 @@ const { HOUR } = require('./helpers');
 const ist = (text) => Date.parse(`${text}+05:30`);
 const RAIN = { tempC: 25, precipMm: 9, weatherCode: 65 };
 const DRY = { tempC: 25, precipMm: 0, weatherCode: 0 };
-const slowdown = (when, road, current = DRY) => estimateTraffic(ist(when), current).find((e) => e.raw.road === road).raw.congestionPct;
-const crowd = (when, name, current = DRY) => estimateVisitors(ist(when), current).find((e) => e.type === 'crowd' && e.raw.place === name);
+const slowdown = (when, road, current = DRY) =>
+  estimateTraffic(ist(when), current).find((e) => e.raw.road === road).raw.congestionPct;
+const crowd = (when, name, current = DRY) =>
+  estimateVisitors(ist(when), current).find((e) => e.type === 'crowd' && e.raw.place === name);
 
 test('traffic: one estimate per road at any hour, never above "minor", never dressed up as measured', () => {
   const monday = ist('2026-12-21T00:00');
@@ -25,7 +27,10 @@ test('traffic: one estimate per road at any hour, never above "minor", never dre
       assert.equal(events.length, ROADS.length);
       for (const e of events) {
         assert.equal(e.tag, 'ESTIMATED');
-        assert.ok(e.severity <= 2 && /estimate/.test(e.title) && e.raw.congestionPct >= 0 && e.raw.congestionPct < 80, e.title);
+        assert.ok(
+          e.severity <= 2 && /estimate/.test(e.title) && e.raw.congestionPct >= 0 && e.raw.congestionPct < 80,
+          e.title,
+        );
       }
     }
   }
@@ -75,9 +80,13 @@ test('visitors: every monument is listed all year round, and never above "minor"
   assert.equal(visitors.monthFactor.length, 12);
 });
 
-test('waterlogging: yesterday\'s rain fades, tomorrow\'s counts by its chance, a dry week is no risk', () => {
+test("waterlogging: yesterday's rain fades, tomorrow's counts by its chance, a dry week is no risk", () => {
   const now = ist('2026-07-15T12:00');
-  const load = (...hours) => waterLoad(hours.map(([k, mm, probPct = null]) => ({ at: now + k * HOUR, mm, probPct })), now);
+  const load = (...hours) =>
+    waterLoad(
+      hours.map(([k, mm, probPct = null]) => ({ at: now + k * HOUR, mm, probPct })),
+      now,
+    );
   assert.equal(load([0, 20]).score, 100);
   assert.equal(load([-8, 20]).score, 50, 'half after eight hours');
   assert.equal(load([-60, 200]).score, 0, 'forgotten after two days');

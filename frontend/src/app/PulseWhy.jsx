@@ -19,15 +19,29 @@ export function Breakdown({ pulse, onOpenEvent, open }) {
         <ul>
           {pulse.contributors.map((c) => (
             <li key={c.id}>
-              <span className="cp-why-label">{c.label} <small>{TAGS[c.tag]?.label}</small></span>
-              <span className="cp-why-bar" aria-hidden="true"><i style={{ width: `${Math.max(2, c.points)}%` }} /></span>
+              <span className="cp-why-label">
+                {c.label} <small>{TAGS[c.tag]?.label}</small>
+              </span>
+              <span className="cp-why-bar" aria-hidden="true">
+                <i style={{ width: `${Math.max(2, c.points)}%` }} />
+              </span>
               <b>{c.points}</b>
-              {c.eventId ? <button type="button" onClick={() => onOpenEvent(c.eventId)}>{c.detail}</button> : <p>{c.detail}</p>}
+              {c.eventId ? (
+                <button type="button" onClick={() => onOpenEvent(c.eventId)}>
+                  {c.detail}
+                </button>
+              ) : (
+                <p>{c.detail}</p>
+              )}
             </li>
           ))}
         </ul>
       )}
-      <p>{pulse.method}{pulse.simulatedIgnored > 0 && ` ${pulse.simulatedIgnored} simulated signal${pulse.simulatedIgnored === 1 ? ' was' : 's were'} ignored here.`}</p>
+      <p>
+        {pulse.method}
+        {pulse.simulatedIgnored > 0 &&
+          ` ${pulse.simulatedIgnored} simulated signal${pulse.simulatedIgnored === 1 ? ' was' : 's were'} ignored here.`}
+      </p>
     </details>
   )
 }

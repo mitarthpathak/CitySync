@@ -26,18 +26,46 @@ export default function PulseOrb({ pulse, waiting }) {
         <path d={TRACE} className="is-live is-glow" pathLength="1000" />
         <path d={TRACE} className="is-live" pathLength="1000" />
       </svg>
-      <button type="button" className="mb-orb-btn" onClick={() => { setBeats((n) => n + 1); heartbeat() }} aria-label={known ? `Area pulse ${pulse.score} out of 100, ${word}` : `Area pulse: ${word}`}>
+      <button
+        type="button"
+        className="mb-orb-btn"
+        onClick={() => {
+          setBeats((n) => n + 1)
+          heartbeat()
+        }}
+        aria-label={known ? `Area pulse ${pulse.score} out of 100, ${word}` : `Area pulse: ${word}`}
+      >
         <i className="mb-orb-glow" />
-        <i className="mb-orb-wave" /><i className="mb-orb-wave" />
+        <i className="mb-orb-wave" />
+        <i className="mb-orb-wave" />
         {beats > 0 && <i key={beats} className="mb-orb-tap" />}
         <svg viewBox="0 0 200 200" aria-hidden="true">
           {Array.from({ length: TICKS }, (_, i) => (
-            <line key={i} x1="100" x2="100" y1="7" y2={i % 6 === 0 ? 20 : 16} transform={`rotate(${(i / TICKS) * 360} 100 100)`} className={i < lit ? 'is-lit' : undefined} data-tone={tickTone(i)} style={{ transitionDelay: `${i * 11}ms` }} />
+            <line
+              key={i}
+              x1="100"
+              x2="100"
+              y1="7"
+              y2={i % 6 === 0 ? 20 : 16}
+              transform={`rotate(${(i / TICKS) * 360} 100 100)`}
+              className={i < lit ? 'is-lit' : undefined}
+              data-tone={tickTone(i)}
+              style={{ transitionDelay: `${i * 11}ms` }}
+            />
           ))}
         </svg>
         <span className="mb-orb-core">
-          {known ? <strong><CountUp value={pulse.score} duration={1.3} /></strong> : <level.Icon />}
-          <span>{known && <level.Icon />}{word}</span>
+          {known ? (
+            <strong>
+              <CountUp value={pulse.score} duration={1.3} />
+            </strong>
+          ) : (
+            <level.Icon />
+          )}
+          <span>
+            {known && <level.Icon />}
+            {word}
+          </span>
         </span>
       </button>
     </div>

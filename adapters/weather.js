@@ -18,7 +18,17 @@ const fetchWeather = async () => [await withBackup(fromOpenMeteo, fromBackup)];
 async function fromBackup() {
   const { current, sources } = await fetchBackupWeather(AMER.lat, AMER.lng);
   if (!current) throw new Error('it has no current weather');
-  return amerEvent({ at: current.at, tempC: current.tempC, code: current.weatherCode, label: current.label, windKmh: current.windKmh, source: sources.now, sourceUrl: current.station ? `https://aviationweather.gov/data/metar/?id=${current.station}` : 'https://brightsky.dev/' });
+  return amerEvent({
+    at: current.at,
+    tempC: current.tempC,
+    code: current.weatherCode,
+    label: current.label,
+    windKmh: current.windKmh,
+    source: sources.now,
+    sourceUrl: current.station
+      ? `https://aviationweather.gov/data/metar/?id=${current.station}`
+      : 'https://brightsky.dev/',
+  });
 }
 
 async function fromOpenMeteo() {

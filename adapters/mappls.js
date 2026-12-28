@@ -36,7 +36,9 @@ async function nearby(origin, category, key) {
 }
 
 async function fetchForOrigin(origin, key) {
-  const rev = await fetchJson(`${BASE}/address/rev-geocode?lat=${origin.lat}&lng=${origin.lng}&access_token=${key}`).catch(() => null);
+  const rev = await fetchJson(
+    `${BASE}/address/rev-geocode?lat=${origin.lat}&lng=${origin.lng}&access_token=${key}`,
+  ).catch(() => null);
   const place = rev?.results?.[0];
   const locality = [place?.locality, place?.subDistrict].filter(Boolean).join(', ') || origin.label;
 
@@ -48,30 +50,41 @@ async function fetchForOrigin(origin, key) {
     if (r.status !== 'fulfilled' || !r.value.length) return;
     const nearest = r.value[0];
     const km = (nearest.distance_m / 1000).toFixed(1);
-    events.push(makeEvent({
-      id: `mappls-${origin.id}-${category.id}`,
-      type: 'event',
-      layer: 'pois',
-      tag: 'REAL_STATIC',
-      sourceUrl: nearest.map_url ?? 'https://www.mappls.com/',
-      title: `Nearest ${category.label} to ${locality}: ${nearest.name} (${km} km)`,
-      lat: origin.lat,
-      lng: origin.lng,
-      timestamp: now,
-      // A long way to the nearest hospital / fire station is itself a risk factor.
-      severity: nearest.distance_m > 5000 ? 3 : nearest.distance_m > 2000 ? 2 : 1,
-      source: 'Mappls (MapmyIndia)',
-      raw: {
-        origin: origin.label,
-        category: category.id,
-        locality,
-        pincode: place?.pincode ?? null,
-        facilities: r.value,
-        note: 'Mappls POI directory (distances from the local centre). Pin sits at the query centre; Mappls Nearby does not return facility coordinates.',
-      },
-    }));
+    events.push(
+      makeEvent({
+        id: `mappls-${origin.id}-${category.id}`,
+        type: 'event',
+        layer: 'pois',
+        tag: 'REAL_STATIC',
+        sourceUrl: nearest.map_url ?? 'https://www.mappls.com/',
+        title: `Nearest ${category.label} to ${locality}: ${nearest.name} (${km} km)`,
+        lat: origin.lat,
+        lng: origin.lng,
+        timestamp: now,
+        // A long way to the nearest hospital / fire station is itself a risk factor.
+        severity: nearest.distance_m > 5000 ? 3 : nearest.distance_m > 2000 ? 2 : 1,
+        source: 'Mappls (MapmyIndia)',
+        raw: {
+          origin: origin.label,
+          category: category.id,
+          locality,
+          pincode: place?.pincode ?? null,
+          facilities: r.value,
+          note: 'Mappls POI directory (distances from the local centre). Pin sits at the query centre; Mappls Nearby does not return facility coordinates.',
+        },
+      }),
+    );
   });
-  return { locality, events, categories: Object.fromEntries(CATEGORIES.map((c, i) => [c.id, settled[i].status === 'fulfilled' ? settled[i].value.length : `error: ${settled[i].reason?.message}`])) };
+  return {
+    locality,
+    events,
+    categories: Object.fromEntries(
+      CATEGORIES.map((c, i) => [
+        c.id,
+        settled[i].status === 'fulfilled' ? settled[i].value.length : `error: ${settled[i].reason?.message}`,
+      ]),
+    ),
+  };
 }
 
 async function fetchMappls() {
@@ -80,7 +93,9 @@ async function fetchMappls() {
 
   const results = await Promise.all(LOCAL_POINTS.map((origin) => fetchForOrigin(origin, key)));
   const events = results.flatMap((r) => r.events);
-  lastStats = Object.fromEntries(LOCAL_POINTS.map((origin, i) => [origin.id, { locality: results[i].locality, categories: results[i].categories }]));
+  lastStats = Object.fromEntries(
+    LOCAL_POINTS.map((origin, i) => [origin.id, { locality: results[i].locality, categories: results[i].categories }]),
+  );
   if (!events.length) throw new Error('mappls: no origin returned results');
   return events;
 }

@@ -12,14 +12,18 @@
  */
 
 // Esri speaks HTTP/1.1, which a browser limits to six requests per address; both addresses are the same service.
-const esri = (service) => ({ level, x, y }) =>
-  `https://${(x + y) % 2 ? 'services' : 'server'}.arcgisonline.com/ArcGIS/rest/services/${service}/MapServer/tile/${level}/${y}/${x}`
+const esri =
+  (service) =>
+  ({ level, x, y }) =>
+    `https://${(x + y) % 2 ? 'services' : 'server'}.arcgisonline.com/ArcGIS/rest/services/${service}/MapServer/tile/${level}/${y}/${x}`
 const ANTARCTICA_CLOSE_UP = { level: 23, x: 0, y: 2 ** 23 - 1 }
 
 const OSM = {
   // OpenStreetMap asks for exactly this address, and for its credit to be in plain sight:
   // https://operations.osmfoundation.org/policies/tiles/
-  layers: [{ url: ({ level, x, y }) => `https://tile.openstreetmap.org/${level}/${x}/${y}.png`, maxLevel: 19, sharpness: 1.4 }],
+  layers: [
+    { url: ({ level, x, y }) => `https://tile.openstreetmap.org/${level}/${x}/${y}.png`, maxLevel: 19, sharpness: 1.4 },
+  ],
   credit: { text: '© OpenStreetMap contributors', href: 'https://www.openstreetmap.org/copyright' },
 }
 
@@ -31,7 +35,13 @@ const ESRI_STREETS = {
 const ESRI_IMAGERY = {
   layers: [
     { url: esri('World_Imagery'), maxLevel: 19, sharpness: 1.2, photo: true, blank: ANTARCTICA_CLOSE_UP },
-    { url: esri('Reference/World_Boundaries_and_Places'), maxLevel: 19, sharpness: 1.6, blank: ANTARCTICA_CLOSE_UP, labels: true },
+    {
+      url: esri('Reference/World_Boundaries_and_Places'),
+      maxLevel: 19,
+      sharpness: 1.6,
+      blank: ANTARCTICA_CLOSE_UP,
+      labels: true,
+    },
   ],
   credit: { text: 'Esri, Vantor, Earthstar Geographics, and the GIS User Community' },
   labelCredit: { text: 'Names: HERE, Garmin, © OpenStreetMap contributors' },

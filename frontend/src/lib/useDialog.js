@@ -9,12 +9,16 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input, select, textarea, sum
 export function useDialog(open, onClose) {
   const ref = useRef(null)
   const closeRef = useRef(onClose)
-  useEffect(() => { closeRef.current = onClose }, [onClose])
+  useEffect(() => {
+    closeRef.current = onClose
+  }, [onClose])
 
   useEffect(() => {
     if (!open) return undefined
     const returnTo = document.activeElement
-    const raf = requestAnimationFrame(() => (ref.current?.querySelector('[data-autofocus]') ?? ref.current?.querySelector(FOCUSABLE))?.focus())
+    const raf = requestAnimationFrame(() =>
+      (ref.current?.querySelector('[data-autofocus]') ?? ref.current?.querySelector(FOCUSABLE))?.focus(),
+    )
 
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {

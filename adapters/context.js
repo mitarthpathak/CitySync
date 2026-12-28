@@ -20,21 +20,26 @@ const LANDMARKS = [
 ];
 
 function fetchContext() {
-  const point = (prefix, layer, note) => ([title, lat, lng]) => makeEvent({
-    id: `${prefix}-${title}`,
-    type: 'event',
-    layer,
-    tag: 'REAL_STATIC',
-    title,
-    lat,
-    lng,
-    timestamp: COMPILED_AT,
-    severity: 1,
-    source: 'CitySync static context',
-    raw: { note },
-  });
+  const point =
+    (prefix, layer, note) =>
+    ([title, lat, lng]) =>
+      makeEvent({
+        id: `${prefix}-${title}`,
+        type: 'event',
+        layer,
+        tag: 'REAL_STATIC',
+        title,
+        lat,
+        lng,
+        timestamp: COMPILED_AT,
+        severity: 1,
+        source: 'CitySync static context',
+        raw: { note },
+      });
   return [
-    ...INDUSTRIAL.map(point('industrial', 'industrial_context', 'Industrial context only; not a pollution measurement.')),
+    ...INDUSTRIAL.map(
+      point('industrial', 'industrial_context', 'Industrial context only; not a pollution measurement.'),
+    ),
     ...LANDMARKS.map(point('poi', 'pois', 'Landmark, for orientation.')),
   ];
 }
