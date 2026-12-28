@@ -265,3 +265,13 @@ events.json            data for the offline demo
 ## Frontend
 
 The web app lives in `frontend/` (Vite + React), a separate project with its own `package.json`. See `frontend/README.md`.
+
+## Contributing
+
+Pick a [good first issue](https://github.com/mitarthpathak/CitySync/labels/good%20first%20issue) and read [CONTRIBUTING.md](CONTRIBUTING.md). The [developer guide](docs/development.md) explains the code.
+
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Report security problems [privately](SECURITY.md).
+
+## License
+
+[MIT License](LICENSE). Bundled data and pictures keep [their own terms](THIRD_PARTY_NOTICES.md).
