@@ -15,6 +15,10 @@ module.exports = [
     languageOptions: { sourceType: 'commonjs', globals: globals.node },
   },
   {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: { sourceType: 'module', globals: globals.node },
+  },
+  {
     files: ['frontend/**/*.{js,jsx,mjs}'],
     plugins: { react, 'react-hooks': reactHooks },
     languageOptions: {

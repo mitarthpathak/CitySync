@@ -53,8 +53,9 @@ export default function DesktopLocal({
   const now = weather?.current
   const sky = useMemo(
     () => skyOf({ lat: location.lat, lng: location.lng, code: now?.weatherCode }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [location.lat, location.lng, now, lastUpdated],
-  ) // eslint-disable-line react-hooks/exhaustive-deps
+  )
   useThemeColor(sky.colors[0])
 
   const pulse = area?.pulse

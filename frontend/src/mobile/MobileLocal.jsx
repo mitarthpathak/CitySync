@@ -57,8 +57,9 @@ export default function MobileLocal({
   // Recomputed with every refresh, so an open page still sees the sun go down.
   const sky = useMemo(
     () => skyOf({ lat: location.lat, lng: location.lng, code: weather?.weatherCode }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [location.lat, location.lng, weather, lastUpdated],
-  ) // eslint-disable-line react-hooks/exhaustive-deps
+  )
   useThemeColor(sky.colors[0])
 
   const pulse = area?.pulse
