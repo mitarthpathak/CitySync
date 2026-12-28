@@ -17,13 +17,23 @@ async function build() {
   const res = await fetch('https://overpass-api.de/api/interpreter', {
     method: 'POST',
     signal: AbortSignal.timeout(120000),
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json', 'User-Agent': 'CitySync/1.0 (exposure cache builder)' },
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+      'User-Agent': 'CitySync/1.0 (exposure cache builder)',
+    },
     body: `data=${encodeURIComponent(QUERY)}`,
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   const features = (data.elements ?? [])
-    .map((e) => ({ id: `osm-${e.type}-${e.id}`, lat: e.lat ?? e.center?.lat, lng: e.lon ?? e.center?.lon, kind: e.tags?.amenity, name: e.tags?.name ?? null }))
+    .map((e) => ({
+      id: `osm-${e.type}-${e.id}`,
+      lat: e.lat ?? e.center?.lat,
+      lng: e.lon ?? e.center?.lon,
+      kind: e.tags?.amenity,
+      name: e.tags?.name ?? null,
+    }))
     .filter((f) => Number.isFinite(f.lat) && Number.isFinite(f.lng));
   // Overpass answers 200 with no elements when it times out: that must not wipe a good snapshot.
   if (!features.length) throw new Error(`empty result${data.remark ? ` (${data.remark})` : ''}`);

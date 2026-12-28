@@ -31,7 +31,8 @@ async function fetchWindow(start, end) {
   const url = `${API}?latitude=${LATS}&longitude=${LNGS}&start_date=${start}&end_date=${end}&daily=temperature_2m_max&timezone=GMT`;
   const data = await fetchJson(url, { timeoutMs: 30000 });
   const list = Array.isArray(data) ? data : [data];
-  if (list.length !== CITIES.length) throw new Error(`archive returned ${list.length} locations for ${CITIES.length} cities`);
+  if (list.length !== CITIES.length)
+    throw new Error(`archive returned ${list.length} locations for ${CITIES.length} cities`);
   return list.map((loc) => ({ time: loc?.daily?.time ?? [], values: loc?.daily?.temperature_2m_max ?? [] }));
 }
 
@@ -51,9 +52,15 @@ async function fetchAnomalies() {
   const recent = await fetchWindow(isoDay(now - 12 * DAY_MS), isoDay(now));
   const dayCounts = new Map();
   for (const { time, values } of recent) {
-    time.forEach((d, i) => { if (typeof values[i] === 'number') dayCounts.set(d, (dayCounts.get(d) ?? 0) + 1); });
+    time.forEach((d, i) => {
+      if (typeof values[i] === 'number') dayCounts.set(d, (dayCounts.get(d) ?? 0) + 1);
+    });
   }
-  const target = [...dayCounts.entries()].filter(([, n]) => n >= CITIES.length * 0.8).map(([d]) => d).sort().pop();
+  const target = [...dayCounts.entries()]
+    .filter(([, n]) => n >= CITIES.length * 0.8)
+    .map(([d]) => d)
+    .sort()
+    .pop();
   if (!target) throw new Error('archive has no recent day with data for most cities');
   const targetMs = Date.parse(`${target}T00:00:00Z`);
 
@@ -64,8 +71,15 @@ async function fetchAnomalies() {
     const center = new Date(targetMs);
     center.setUTCFullYear(center.getUTCFullYear() - y);
     try {
-      const window = await fetchWindow(isoDay(center.getTime() - HALF_WINDOW_DAYS * DAY_MS), isoDay(center.getTime() + HALF_WINDOW_DAYS * DAY_MS));
-      window.forEach(({ values }, i) => values.forEach((v) => { if (typeof v === 'number') samples[i].push(v); }));
+      const window = await fetchWindow(
+        isoDay(center.getTime() - HALF_WINDOW_DAYS * DAY_MS),
+        isoDay(center.getTime() + HALF_WINDOW_DAYS * DAY_MS),
+      );
+      window.forEach(({ values }, i) =>
+        values.forEach((v) => {
+          if (typeof v === 'number') samples[i].push(v);
+        }),
+      );
       yearsOk += 1;
     } catch (err) {
       console.warn(`[anomaly] year -${y} failed: ${err.message}`);
@@ -117,7 +131,7 @@ async function fetchAnomalies() {
             deviation_c: Number(delta.toFixed(1)),
             z_score: Number(z.toFixed(2)),
             baseline: `${firstYear}–${lastYear}, ±${HALF_WINDOW_DAYS} days around ${label} (${s.length} daily values)`,
-            note: 'Reanalysis data with a few days\' lag; not live.',
+            note: "Reanalysis data with a few days' lag; not live.",
           },
         }),
       );

@@ -14,9 +14,34 @@ const { HOUR } = require('./helpers');
 const NOW = Date.parse('2026-12-24T12:20:00Z');
 const AMER = [26.986, 75.851];
 const minutesAgo = (m, now = NOW) => (now - m * 60000) / 1000;
-const report = (over) => ({ icaoId: 'VIJP', name: 'Jaipur Intl, RJ, IN', lat: 26.824, lon: 75.812, obsTime: minutesAgo(20), temp: 18, dewp: 14, wspd: 8, visib: 1.5, wxString: 'BR', cover: 'FEW', ...over });
-const dwdHour = (ms, over) => ({ timestamp: new Date(ms).toISOString(), temperature: 10, dew_point: 5, wind_speed: 5, precipitation: null, precipitation_probability: null, condition: 'dry', icon: 'cloudy', ...over });
-const DWD_HOURS = { weather: Array.from({ length: 49 }, (_, i) => dwdHour(Date.parse('2026-12-23T12:00:00Z') + i * HOUR)) };
+const report = (over) => ({
+  icaoId: 'VIJP',
+  name: 'Jaipur Intl, RJ, IN',
+  lat: 26.824,
+  lon: 75.812,
+  obsTime: minutesAgo(20),
+  temp: 18,
+  dewp: 14,
+  wspd: 8,
+  visib: 1.5,
+  wxString: 'BR',
+  cover: 'FEW',
+  ...over,
+});
+const dwdHour = (ms, over) => ({
+  timestamp: new Date(ms).toISOString(),
+  temperature: 10,
+  dew_point: 5,
+  wind_speed: 5,
+  precipitation: null,
+  precipitation_probability: null,
+  condition: 'dry',
+  icon: 'cloudy',
+  ...over,
+});
+const DWD_HOURS = {
+  weather: Array.from({ length: 49 }, (_, i) => dwdHour(Date.parse('2026-12-23T12:00:00Z') + i * HOUR)),
+};
 
 /** Replaces the network. `hosts`: host -> answer (or a function giving one); any other host is down. */
 function network(t, hosts) {
@@ -47,12 +72,16 @@ test('airport codes: what falls beats what hangs in the air, and "in the vicinit
     [[undefined, 'CAVOK', '6+'], 0, 'Clear sky'],
     [[undefined, undefined, undefined], null, null],
   ];
-  for (const [args, weatherCode, label] of cases) assert.deepEqual(decodeWeather(...args), { weatherCode, label }, String(args[0]));
+  for (const [args, weatherCode, label] of cases)
+    assert.deepEqual(decodeWeather(...args), { weatherCode, label }, String(args[0]));
 });
 
 test('airport report: knots become km/h, no amount of rain is claimed, and one without a temperature is useless', () => {
   const r = parseReport(report());
-  assert.deepEqual([r.name, r.tempC, r.windKmh, r.humidityPct, r.precipMm], ['Jaipur International Airport', 18, 14.8, 77, null]);
+  assert.deepEqual(
+    [r.name, r.tempC, r.windKmh, r.humidityPct, r.precipMm],
+    ['Jaipur International Airport', 18, 14.8, 77, null],
+  );
   assert.equal(parseReport(report({ temp: null })), null);
   assert.equal(parseReport(report({ obsTime: undefined })), null);
 });
@@ -62,7 +91,16 @@ test('DWD hours: an unknown chance of rain stays unknown; words become weather c
   const [h] = parseHours({ weather: [dwdHour(at, { condition: 'fog', icon: 'fog' })] });
   assert.deepEqual([h.at, h.precipProbPct, h.precipMm, h.weatherCode], ['2026-12-24T16:00:00.000Z', null, null, 45]);
   const code = (over) => parseHours({ weather: [dwdHour(at, over)] })[0].weatherCode;
-  assert.deepEqual([{}, { icon: 'clear-night' }, { condition: 'rain', precipitation: 8 }, { condition: 'rain' }, { icon: 'wind', cloud_cover: 90 }].map(code), [3, 0, 65, 61, 3]);
+  assert.deepEqual(
+    [
+      {},
+      { icon: 'clear-night' },
+      { condition: 'rain', precipitation: 8 },
+      { condition: 'rain' },
+      { icon: 'wind', cloud_cover: 90 },
+    ].map(code),
+    [3, 0, 65, 61, 3],
+  );
   assert.throws(() => parseHours({ weather: [] }));
 });
 
@@ -71,8 +109,15 @@ test('backup: measured now and in the past, forecast ahead; an old report gives 
   const calls = network(t, { 'aviationweather.gov': () => reports, 'api.brightsky.dev': () => DWD_HOURS });
   const fresh = await fetchBackupWeather(...AMER, NOW);
   assert.equal(fresh.current.tempC, 18, 'the newest report');
-  assert.ok(calls.some((url) => /bbox=.*&hours=3/.test(url)), 'by default the service skips a station that reports late');
-  assert.deepEqual(fresh.sources, { now: 'Jaipur International Airport, about 20 km away', past: 'Jaipur International Airport, about 20 km away', ahead: 'DWD forecast (Bright Sky)' });
+  assert.ok(
+    calls.some((url) => /bbox=.*&hours=3/.test(url)),
+    'by default the service skips a station that reports late',
+  );
+  assert.deepEqual(fresh.sources, {
+    now: 'Jaipur International Airport, about 20 km away',
+    past: 'Jaipur International Airport, about 20 km away',
+    ahead: 'DWD forecast (Bright Sky)',
+  });
   const temperatures = Object.fromEntries(fresh.hours.map((h) => [h.at.slice(8, 13), h.tempC]));
   assert.equal(fresh.hours.length, 49, 'one row per hour, not one per source');
   assert.deepEqual([temperatures['24T12'], temperatures['24T13']], [18, 10]);
@@ -81,7 +126,11 @@ test('backup: measured now and in the past, forecast ahead; an old report gives 
   const late = await fetchBackupWeather(...AMER, NOW);
   assert.deepEqual([late.current.tempC, late.sources.now], [10, 'DWD forecast (Bright Sky)']);
   reports = [report({ obsTime: minutesAgo(200) }), report({ icaoId: 'VIDP', lat: 28.57, lon: 77.1 })];
-  assert.equal((await fetchBackupWeather(...AMER, NOW)).sources.past, 'DWD forecast (Bright Sky)', 'too old, or too far away');
+  assert.equal(
+    (await fetchBackupWeather(...AMER, NOW)).sources.past,
+    'DWD forecast (Bright Sky)',
+    'too old, or too far away',
+  );
 });
 
 test('backup: either source will do; with neither it fails instead of inventing something', async (t) => {
@@ -106,7 +155,9 @@ test('"too many requests": how long to wait, from the header or from the words',
 
 test('a host that asked for a pause is not called again before it is over', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: NOW });
-  const calls = network(t, { 'limited.example': () => new Response('slow down', { status: 429, headers: { 'Retry-After': '60' } }) });
+  const calls = network(t, {
+    'limited.example': () => new Response('slow down', { status: 429, headers: { 'Retry-After': '60' } }),
+  });
   const ask = () => fetchText('https://limited.example/a').catch((err) => err);
   assert.deepEqual([(await ask()).retryAt, (await ask()).retryAt], [NOW + 60000, NOW + 60000]);
   assert.equal(calls.length, 1);
@@ -118,12 +169,20 @@ test('a host that asked for a pause is not called again before it is over', asyn
 test('city grid: over the daily limit, measured airport weather takes over, without a rain forecast', async (t) => {
   const now = Date.now();
   const calls = network(t, {
-    'api.open-meteo.com': () => new Response('{"error":true,"reason":"Daily API request limit exceeded. Please try again tomorrow."}', { status: 429 }),
-    'aviationweather.gov': () => CITIES.slice(1).map((c) => report({ icaoId: c.icao, lat: c.lat, lon: c.lng, obsTime: minutesAgo(30, now) })),
+    'api.open-meteo.com': () =>
+      new Response('{"error":true,"reason":"Daily API request limit exceeded. Please try again tomorrow."}', {
+        status: 429,
+      }),
+    'aviationweather.gov': () =>
+      CITIES.slice(1).map((c) => report({ icaoId: c.icao, lat: c.lat, lon: c.lng, obsTime: minutesAgo(30, now) })),
   });
   await fetchCityWeather();
   const events = await fetchCityWeather();
   assert.equal(events.length, CITIES.length - 1, 'a city without a report is left out');
-  assert.ok(events.every((e) => e.type === 'weather' && e.tag === 'REAL_LIVE' && !e.isSimulated && e.source.includes('Airport')));
+  assert.ok(
+    events.every(
+      (e) => e.type === 'weather' && e.tag === 'REAL_LIVE' && !e.isSimulated && e.source.includes('Airport'),
+    ),
+  );
   assert.equal(calls.filter((url) => url.includes('api.open-meteo.com')).length, 1);
 });

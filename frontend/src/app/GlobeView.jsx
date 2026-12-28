@@ -51,7 +51,13 @@ const MAX_RINGS = 30 // animated rings cap; eligibility + priority in ringSpecOf
 const texture = (file) => `${import.meta.env.BASE_URL}textures/${file}`
 const MODES = {
   normal: { label: 'Normal', Icon: MapIcon, under: texture('earth-plain.webp'), alone: texture('earth-day.jpg') },
-  satellite: { label: 'Satellite', Icon: Satellite, under: texture('earth-blue-marble-small.jpg'), alone: texture('earth-blue-marble.jpg'), night: true },
+  satellite: {
+    label: 'Satellite',
+    Icon: Satellite,
+    under: texture('earth-blue-marble-small.jpg'),
+    alone: texture('earth-blue-marble.jpg'),
+    night: true,
+  },
 }
 const RELIEF = texture('earth-topology.png')
 const hasNight = (mode) => Boolean(MODES[mode].night)
@@ -135,24 +141,36 @@ const magnitudeOf = (e) => (typeof e.raw?.magnitude === 'number' ? e.raw.magnitu
 
 /** Sprite look for one event (or cluster). Pure; drives the material cache below. */
 function lookOf(d) {
-  if (d.isCluster) return { tex: 'cluster', color: colorOf(d.severity), opacity: 0.62, scale: 3.2 + Math.log2(d.count) * 1.35 }
+  if (d.isCluster)
+    return { tex: 'cluster', color: colorOf(d.severity), opacity: 0.62, scale: 3.2 + Math.log2(d.count) * 1.35 }
   const color = colorOf(d.severity)
   switch (layerOf(d)) {
-    case 'alerts': return { tex: 'glow', color, opacity: 0.9, scale: d.severity >= 5 ? 4 : 3.4 }
+    case 'alerts':
+      return { tex: 'glow', color, opacity: 0.9, scale: d.severity >= 5 ? 4 : 3.4 }
     case 'earthquakes': {
       const mag = magnitudeOf(d)
       return { tex: 'glow', color, opacity: 0.8, scale: mag === null ? 1.4 : clamp(1 + mag * 0.45, 1.2, 4.2) }
     }
-    case 'air_quality': return { tex: 'disc', color, opacity: 0.42, scale: 3.4 + d.severity * 0.5, breathe: true }
-    case 'weather': return { tex: 'glyph', color, opacity: 0.95, scale: 1.9 }
-    case 'news': return { tex: 'diamond', color, opacity: 0.38, scale: 1.4 }
-    case 'anomaly': return { tex: 'outline', color, opacity: 1, scale: 3.4 }
-    case 'climate': return { tex: 'square', color, opacity: 0.75, scale: 1.8 }
-    case 'aqi_station': return { tex: 'glyph', color, opacity: 0.85, scale: 1.5 }
-    case 'flood_forecast': return { tex: 'drop', color, opacity: 0.95, scale: 2.4 }
-    case 'rain_forecast': return { tex: 'drop', color, opacity: 0.6, scale: 1.8 }
-    case 'traffic': return { tex: 'diamond', color, opacity: 0.85, scale: 1.5 }
-    default: return { tex: 'glow', color, opacity: 0.55, scale: 1.4 + d.severity * 0.3 }
+    case 'air_quality':
+      return { tex: 'disc', color, opacity: 0.42, scale: 3.4 + d.severity * 0.5, breathe: true }
+    case 'weather':
+      return { tex: 'glyph', color, opacity: 0.95, scale: 1.9 }
+    case 'news':
+      return { tex: 'diamond', color, opacity: 0.38, scale: 1.4 }
+    case 'anomaly':
+      return { tex: 'outline', color, opacity: 1, scale: 3.4 }
+    case 'climate':
+      return { tex: 'square', color, opacity: 0.75, scale: 1.8 }
+    case 'aqi_station':
+      return { tex: 'glyph', color, opacity: 0.85, scale: 1.5 }
+    case 'flood_forecast':
+      return { tex: 'drop', color, opacity: 0.95, scale: 2.4 }
+    case 'rain_forecast':
+      return { tex: 'drop', color, opacity: 0.6, scale: 1.8 }
+    case 'traffic':
+      return { tex: 'diamond', color, opacity: 0.85, scale: 1.5 }
+    default:
+      return { tex: 'glow', color, opacity: 0.55, scale: 1.4 + d.severity * 0.3 }
   }
 }
 
@@ -177,7 +195,14 @@ function ringSpecOf(d) {
   const layer = layerOf(d)
   const color = colorOf(d.severity)
   if (layer === 'alerts') {
-    return { priority: 0, max: 2.4, speed: 0.8, period: 3200, color: fade(color, 0.5, 1.4), boostColor: fade(color, 0.8, 1.4) }
+    return {
+      priority: 0,
+      max: 2.4,
+      speed: 0.8,
+      period: 3200,
+      color: fade(color, 0.5, 1.4),
+      boostColor: fade(color, 0.8, 1.4),
+    }
   }
   if (layer === 'earthquakes') {
     const mag = magnitudeOf(d)
@@ -228,37 +253,78 @@ function createTextures() {
   const c = 64 // centre of a 128px canvas
   return {
     // soft multi-stop glow (the original look)
-    glow: canvasTexture((ctx, s) => radial(ctx, s, [[0, 0.95], [0.18, 0.75], [0.45, 0.32], [0.75, 0.08], [1, 0]])),
+    glow: canvasTexture((ctx, s) =>
+      radial(ctx, s, [
+        [0, 0.95],
+        [0.18, 0.75],
+        [0.45, 0.32],
+        [0.75, 0.08],
+        [1, 0],
+      ]),
+    ),
     // filled disc with a soft edge: reads as an AREA reading, not a point
-    disc: canvasTexture((ctx, s) => radial(ctx, s, [[0, 0.75], [0.5, 0.6], [0.72, 0.3], [0.9, 0.08], [1, 0]])),
+    disc: canvasTexture((ctx, s) =>
+      radial(ctx, s, [
+        [0, 0.75],
+        [0.5, 0.6],
+        [0.72, 0.3],
+        [0.9, 0.08],
+        [1, 0],
+      ]),
+    ),
     // crowded-area cluster: glow with a defined rim
     cluster: canvasTexture((ctx, s) => {
-      radial(ctx, s, [[0, 0.85], [0.35, 0.55], [0.7, 0.2], [1, 0]])
+      radial(ctx, s, [
+        [0, 0.85],
+        [0.35, 0.55],
+        [0.7, 0.2],
+        [1, 0],
+      ])
       ctx.strokeStyle = 'rgba(255,255,255,0.9)'
       ctx.lineWidth = 5
-      ctx.beginPath(); ctx.arc(c, c, 44, 0, Math.PI * 2); ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(c, c, 44, 0, Math.PI * 2)
+      ctx.stroke()
     }),
     // weather-station glyph: solid core + thin ring + faint halo
     glyph: canvasTexture((ctx, s) => {
-      radial(ctx, s, [[0, 0.35], [0.6, 0.12], [1, 0]])
+      radial(ctx, s, [
+        [0, 0.35],
+        [0.6, 0.12],
+        [1, 0],
+      ])
       ctx.fillStyle = '#fff'
-      ctx.beginPath(); ctx.arc(c, c, 16, 0, Math.PI * 2); ctx.fill()
+      ctx.beginPath()
+      ctx.arc(c, c, 16, 0, Math.PI * 2)
+      ctx.fill()
       ctx.strokeStyle = '#fff'
       ctx.lineWidth = 6
-      ctx.beginPath(); ctx.arc(c, c, 34, 0, Math.PI * 2); ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(c, c, 34, 0, Math.PI * 2)
+      ctx.stroke()
     }),
     // anomaly: bold hollow ring + small centre dot
     outline: canvasTexture((ctx) => {
       ctx.strokeStyle = '#fff'
       ctx.lineWidth = 12
-      ctx.beginPath(); ctx.arc(c, c, 46, 0, Math.PI * 2); ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(c, c, 46, 0, Math.PI * 2)
+      ctx.stroke()
       ctx.fillStyle = '#fff'
-      ctx.beginPath(); ctx.arc(c, c, 9, 0, Math.PI * 2); ctx.fill()
+      ctx.beginPath()
+      ctx.arc(c, c, 9, 0, Math.PI * 2)
+      ctx.fill()
     }),
     // news: small soft diamond
     diamond: canvasTexture((ctx) => {
       ctx.fillStyle = 'rgba(255,255,255,0.9)'
-      ctx.beginPath(); ctx.moveTo(c, 18); ctx.lineTo(110, c); ctx.lineTo(c, 110); ctx.lineTo(18, c); ctx.closePath(); ctx.fill()
+      ctx.beginPath()
+      ctx.moveTo(c, 18)
+      ctx.lineTo(110, c)
+      ctx.lineTo(c, 110)
+      ctx.lineTo(18, c)
+      ctx.closePath()
+      ctx.fill()
     }),
     // river and rain forecasts: a drop
     drop: canvasTexture((ctx) => {
@@ -299,15 +365,24 @@ function createMaterialCache() {
       let mat = cache.get(key)
       if (!mat) {
         mat = new THREE.SpriteMaterial({
-          map: textures[look.tex], color, opacity, transparent: true, depthWrite: false, blending: THREE.NormalBlending, sizeAttenuation: true,
+          map: textures[look.tex],
+          color,
+          opacity,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.NormalBlending,
+          sizeAttenuation: true,
         })
         // A marker is a flat square facing the camera, so near the planet's edge half of it would sink
         // into the ground. Judge its depth as if it stood 4% nearer: same place on screen, no cut.
         mat.onBeforeCompile = (shader) => {
-          shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', `
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <logdepthbuf_vertex>',
+            `
             vec4 nearer = projectionMatrix * vec4(mvPosition.xyz * 0.96, 1.0);
             gl_Position.z = nearer.z / nearer.w * gl_Position.w;
-            #include <logdepthbuf_vertex>`)
+            #include <logdepthbuf_vertex>`,
+          )
         }
         mat.userData = { baseOpacity: opacity, breathe: Boolean(look.breathe) && !selected, selected }
         cache.set(key, mat)
@@ -324,7 +399,9 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => HTML_ESCAP
 // Event titles come from third-party feeds, and the globe tooltip is rendered as HTML: always escape.
 function pointLabel(e) {
   if (e.isCluster) {
-    const parts = Object.entries(e.byLayer).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${n} ${esc(layerLabel(id))}`)
+    const parts = Object.entries(e.byLayer)
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, n]) => `${n} ${esc(layerLabel(id))}`)
     return (
       `<div class="gv-tip">` +
       `<div class="gv-tip-title">${e.count} events in this area</div>` +
@@ -350,8 +427,14 @@ function pointLabel(e) {
 // ---- data shaping (rendering-performance concerns specific to the globe) --------
 
 const sameEvent = (a, b) =>
-  a.timestamp === b.timestamp && a.severity === b.severity && a.title === b.title && a.lat === b.lat && a.lng === b.lng &&
-  a.isSimulated === b.isSimulated && a.layer === b.layer && a.tag === b.tag
+  a.timestamp === b.timestamp &&
+  a.severity === b.severity &&
+  a.title === b.title &&
+  a.lat === b.lat &&
+  a.lng === b.lng &&
+  a.isSimulated === b.isSimulated &&
+  a.layer === b.layer &&
+  a.tag === b.tag
 
 /**
  * Keep the previous object for every event that did not change. The globe binds one mesh to each
@@ -393,14 +476,18 @@ function clusterCellDeg(altitude) {
   if (altitude >= 0.7) return 2
   return 0
 }
-const neverClustered = (e) => layerOf(e) === 'alerts' || (magnitudeOf(e) ?? 0) >= 4.5 || (e.severity >= 5 && layerOf(e) !== 'news')
+const neverClustered = (e) =>
+  layerOf(e) === 'alerts' || (magnitudeOf(e) ?? 0) >= 4.5 || (e.severity >= 5 && layerOf(e) !== 'news')
 
 function clusterEvents(events, cellDeg, previous) {
   if (!cellDeg) return events
   const cells = new Map()
   const out = []
   for (const e of events) {
-    if (neverClustered(e)) { out.push(e); continue }
+    if (neverClustered(e)) {
+      out.push(e)
+      continue
+    }
     const latCell = Math.floor((e.lat + 90) / cellDeg)
     const midLat = latCell * cellDeg - 90 + cellDeg / 2
     const lngSize = Math.min(360, cellDeg / Math.max(0.2, Math.cos((midLat * Math.PI) / 180)))
@@ -409,8 +496,14 @@ function clusterEvents(events, cellDeg, previous) {
     cells.get(key).push(e)
   }
   for (const [key, members] of cells) {
-    if (members.length < CLUSTER_MIN) { out.push(...members); continue }
-    let lat = 0, x = 0, y = 0, severity = 1
+    if (members.length < CLUSTER_MIN) {
+      out.push(...members)
+      continue
+    }
+    let lat = 0,
+      x = 0,
+      y = 0,
+      severity = 1
     const byLayer = {}
     for (const m of members) {
       lat += m.lat
@@ -421,9 +514,18 @@ function clusterEvents(events, cellDeg, previous) {
     }
     const id = `cluster:${cellDeg}:${key}`
     const old = previous.get(id)
-    const cluster = old && old.count === members.length && old.severity === severity
-      ? old // same cluster as last time: reuse the object so its mesh is kept
-      : { id, isCluster: true, count: members.length, severity, byLayer, lat: lat / members.length, lng: (Math.atan2(y, x) * 180) / Math.PI }
+    const cluster =
+      old && old.count === members.length && old.severity === severity
+        ? old // same cluster as last time: reuse the object so its mesh is kept
+        : {
+            id,
+            isCluster: true,
+            count: members.length,
+            severity,
+            byLayer,
+            lat: lat / members.length,
+            lng: (Math.atan2(y, x) * 180) / Math.PI,
+          }
     out.push(cluster)
   }
   return out
@@ -431,8 +533,34 @@ function clusterEvents(events, cellDeg, previous) {
 
 /** The event exactly as the backend sent it (react-globe.gl attaches its own bookkeeping
  *  fields onto each point object; strip back to the event contract before handing it out). */
-const toEvent = ({ id, type, title, lat, lng, timestamp, severity, source, isSimulated, raw, layer, tag, sourceUrl }) => ({
-  id, type, title, lat, lng, timestamp, severity, source, isSimulated, raw, layer, tag, sourceUrl,
+const toEvent = ({
+  id,
+  type,
+  title,
+  lat,
+  lng,
+  timestamp,
+  severity,
+  source,
+  isSimulated,
+  raw,
+  layer,
+  tag,
+  sourceUrl,
+}) => ({
+  id,
+  type,
+  title,
+  lat,
+  lng,
+  timestamp,
+  severity,
+  source,
+  isSimulated,
+  raw,
+  layer,
+  tag,
+  sourceUrl,
 })
 
 // ---- small hooks ----------------------------------------------------------
@@ -449,7 +577,8 @@ function readStoredMode(fallback) {
 // Probe for WebGL, then hand the probe context straight back (browsers cap live contexts).
 const hasWebGL = () => {
   try {
-    const gl = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl')
+    const gl =
+      document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl')
     gl?.getExtension('WEBGL_lose_context')?.loseContext()
     return Boolean(gl)
   } catch {
@@ -461,8 +590,12 @@ const hasWebGL = () => {
 
 class GlobeBoundary extends Component {
   state = { failed: false }
-  static getDerivedStateFromError() { return { failed: true } }
-  componentDidCatch(error) { console.error('[GlobeView] globe failed to render:', error) }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  componentDidCatch(error) {
+    console.error('[GlobeView] globe failed to render:', error)
+  }
   render() {
     return this.state.failed ? <Unavailable /> : this.props.children
   }
@@ -474,11 +607,31 @@ const Unavailable = () => (
   </div>
 )
 
-const Credit = ({ text, href }) => (href ? <a href={href} target="_blank" rel="noopener">{text}</a> : text)
+const Credit = ({ text, href }) =>
+  href ? (
+    <a href={href} target="_blank" rel="noopener">
+      {text}
+    </a>
+  ) : (
+    text
+  )
 
 // ---- component -------------------------------------------------------------
 
-export default function GlobeView({ onSelectEvent, theme, active = true, events: incoming = NO_EVENTS, totalCount, loading = false, error = null, lastUpdated = null, focus = null, homeAltitude = HOME_ALTITUDE, focusAltitude = 0.6, defaultMode = 'normal' }) {
+export default function GlobeView({
+  onSelectEvent,
+  theme,
+  active = true,
+  events: incoming = NO_EVENTS,
+  totalCount,
+  loading = false,
+  error = null,
+  lastUpdated = null,
+  focus = null,
+  homeAltitude = HOME_ALTITUDE,
+  focusAltitude = 0.6,
+  defaultMode = 'normal',
+}) {
   const { dark } = useTheme()
   const resolvedTheme = theme || (dark ? 'dark' : 'light')
   const reduced = useReducedMotion()
@@ -487,7 +640,9 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
   const globeRef = useRef(null)
   const size = useElementSize(rootRef)
   const sizeRef = useRef(size)
-  useEffect(() => { sizeRef.current = size }, [size])
+  useEffect(() => {
+    sizeRef.current = size
+  }, [size])
   const [mode, setMode] = useState(() => readStoredMode(defaultMode))
   const [webgl] = useState(hasWebGL)
   const [selectedId, setSelectedId] = useState(null)
@@ -532,7 +687,12 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     const taken = new Set()
     return candidates
       .sort((a, b) => a.spec.priority - b.spec.priority || b.severity - a.severity)
-      .filter((r) => { const k = `${r.lat.toFixed(1)},${r.lng.toFixed(1)}`; if (taken.has(k)) return false; taken.add(k); return true })
+      .filter((r) => {
+        const k = `${r.lat.toFixed(1)},${r.lng.toFixed(1)}`
+        if (taken.has(k)) return false
+        taken.add(k)
+        return true
+      })
       .slice(0, MAX_RINGS)
   }, [items, reduced, closeUp])
 
@@ -543,22 +703,31 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
 
   // latest props without re-creating the globe callbacks
   const onSelectRef = useRef(onSelectEvent)
-  useEffect(() => { onSelectRef.current = onSelectEvent }, [onSelectEvent])
+  useEffect(() => {
+    onSelectRef.current = onSelectEvent
+  }, [onSelectEvent])
   const reducedRef = useRef(reduced)
-  useEffect(() => { reducedRef.current = reduced }, [reduced])
+  useEffect(() => {
+    reducedRef.current = reduced
+  }, [reduced])
   const selectedIdRef = useRef(selectedId)
-  useEffect(() => { selectedIdRef.current = selectedId }, [selectedId])
+  useEffect(() => {
+    selectedIdRef.current = selectedId
+  }, [selectedId])
 
   // ---- sprites: shared materials, created lazily once per mount ------------------
   const materials = useMemo(createMaterialCache, [])
 
   const altitudeRef = useRef(homeAltitude) // of the camera, right now
   const sprites = useRef(new Set())
-  const customThreeObject = useCallback((d) => {
-    const sprite = new THREE.Sprite(materials.get(lookOf(d), false))
-    sprites.current.add(sprite)
-    return sprite
-  }, [materials])
+  const customThreeObject = useCallback(
+    (d) => {
+      const sprite = new THREE.Sprite(materials.get(lookOf(d), false))
+      sprites.current.add(sprite)
+      return sprite
+    },
+    [materials],
+  )
   const customThreeObjectUpdate = useCallback(
     (sprite, d, globeRadius) => {
       const isSelected = !d.isCluster && d.id === selectedIdRef.current
@@ -587,7 +756,9 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     el.textContent = d.count > 999 ? '999+' : String(d.count)
     return el
   }, [])
-  const htmlVisibility = useCallback((el, visible) => { el.style.opacity = visible ? '1' : '0' }, [])
+  const htmlVisibility = useCallback((el, visible) => {
+    el.style.opacity = visible ? '1' : '0'
+  }, [])
 
   // ---- breathing: AQ discs swell gently; the selected marker pulses ----------------
   useEffect(() => {
@@ -647,13 +818,16 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     altitudeRef.current = altitude
 
     const tiles = createGlobeTiles({
-      scene, renderer, radius,
+      scene,
+      renderer,
+      radius,
       reduced: reducedRef.current,
       onSource: (style, source) => setSources((before) => ({ ...before, [style]: source })),
     })
     tiles.setMode(modeRef.current)
     // Once per frame, just before drawing: the tiles follow the camera, whatever moved it.
-    scene.onBeforeRender = () => tiles.update(camera, { ...sizeRef.current, names: 1 - smoothstep(NAMES.to, NAMES.from, altitudeRef.current) })
+    scene.onBeforeRender = () =>
+      tiles.update(camera, { ...sizeRef.current, names: 1 - smoothstep(NAMES.to, NAMES.from, altitudeRef.current) })
 
     const lowest = () => {
       const { lat, lng } = globe.pointOfView()
@@ -661,7 +835,11 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
     }
     const view = createGlobeCamera({ globe, lowest, highest: FURTHEST, reduced: () => reducedRef.current })
 
-    const night = createNightSide({ radius, toWorld: (lat, lng) => globe.getCoords(lat, lng), texture: NIGHT_TEXTURE[width > 820 ? 'large' : 'small'] })
+    const night = createNightSide({
+      radius,
+      toWorld: (lat, lng) => globe.getCoords(lat, lng),
+      texture: NIGHT_TEXTURE[width > 820 ? 'large' : 'small'],
+    })
     scene.add(night.mesh)
     night.setView({ altitude, visible: hasNight(modeRef.current) })
     setLight(globe, modeRef.current, altitude)
@@ -687,7 +865,8 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
   const handleZoom = useCallback(({ lat, lng, altitude }) => {
     if (!Number.isFinite(altitude)) return
     altitudeRef.current = altitude
-    if (coordsRef.current) coordsRef.current.textContent = `${Math.abs(lat).toFixed(0)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lng).toFixed(0)}°${lng < 0 ? 'W' : 'E'}`
+    if (coordsRef.current)
+      coordsRef.current.textContent = `${Math.abs(lat).toFixed(0)}°${lat < 0 ? 'S' : 'N'} ${Math.abs(lng).toFixed(0)}°${lng < 0 ? 'W' : 'E'}`
     setCellDeg(clusterCellDeg(altitude))
     setCloseUp(altitude < CLOSE_UP)
     zoomRef.current = ringZoomScale(altitude) // read by the ring accessors at each new pulse
@@ -734,19 +913,22 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
   }
   const zoomBy = (factor) => threeRef.current?.view.zoomBy(factor)
 
-  const handleCustomLayerClick = useCallback((d) => {
-    const globe = globeRef.current
-    if (!globe) return
-    const { altitude } = globe.pointOfView()
-    if (d.isCluster) {
-      // A crowded area expands as the camera moves in.
-      flyTo(d.lat, d.lng, Math.max(0.45, altitude * 0.5))
-      return
-    }
-    flyTo(d.lat, d.lng, Math.min(altitude, 1.6))
-    setSelectedId(d.id)
-    onSelectRef.current?.(toEvent(d))
-  }, [flyTo])
+  const handleCustomLayerClick = useCallback(
+    (d) => {
+      const globe = globeRef.current
+      if (!globe) return
+      const { altitude } = globe.pointOfView()
+      if (d.isCluster) {
+        // A crowded area expands as the camera moves in.
+        flyTo(d.lat, d.lng, Math.max(0.45, altitude * 0.5))
+        return
+      }
+      flyTo(d.lat, d.lng, Math.min(altitude, 1.6))
+      setSelectedId(d.id)
+      onSelectRef.current?.(toEvent(d))
+    },
+    [flyTo],
+  )
 
   // An event picked elsewhere (the ticker): fly low enough that it is not inside a cluster.
   useEffect(() => {
@@ -763,12 +945,19 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
 
   // ---- persist + prefetch --------------------------------------------------------
   useEffect(() => {
-    try { localStorage.setItem(MODE_KEY, mode) } catch { /* private mode: fine */ }
+    try {
+      localStorage.setItem(MODE_KEY, mode)
+    } catch {
+      /* private mode: fine */
+    }
   }, [mode])
 
   useEffect(() => {
     // warm the other texture so the toggle feels instant
-    const warm = () => Object.values(MODES).forEach((m) => { new Image().src = m.under })
+    const warm = () =>
+      Object.values(MODES).forEach((m) => {
+        new Image().src = m.under
+      })
     const id = window.requestIdleCallback ? window.requestIdleCallback(warm) : setTimeout(warm, 1500)
     return () => (window.cancelIdleCallback ? window.cancelIdleCallback(id) : clearTimeout(id))
   }, [])
@@ -805,7 +994,14 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
   const hidden = Number.isFinite(totalCount) ? totalCount - shown : 0
 
   return (
-    <div ref={rootRef} className="gv-root" data-theme={resolvedTheme} data-mode={mode} data-close={closeUp} inert={!active}>
+    <div
+      ref={rootRef}
+      className="gv-root"
+      data-theme={resolvedTheme}
+      data-mode={mode}
+      data-close={closeUp}
+      inert={!active}
+    >
       {webgl ? (
         <GlobeBoundary>
           {ready && (
@@ -853,7 +1049,13 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
 
       <div className="gv-toggle" role="group" aria-label="Globe style">
         {Object.entries(MODES).map(([key, { label, Icon }]) => (
-          <button key={key} type="button" className={key === mode ? 'is-active' : undefined} aria-pressed={key === mode} onClick={() => setMode(key)}>
+          <button
+            key={key}
+            type="button"
+            className={key === mode ? 'is-active' : undefined}
+            aria-pressed={key === mode}
+            onClick={() => setMode(key)}
+          >
             <Icon aria-hidden="true" />
             {label}
           </button>
@@ -862,16 +1064,41 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
 
       {webgl && (
         <div className="gv-zoom" role="group" aria-label="Zoom">
-          {closeUp && <button type="button" aria-label="Whole globe" title="Whole globe" onClick={flyOut}><Earth aria-hidden="true" /></button>}
-          <button type="button" className="gv-zoom-step" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(ZOOM_STEP)}><Plus aria-hidden="true" /></button>
-          <button type="button" className="gv-zoom-step" aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(1 / ZOOM_STEP)}><Minus aria-hidden="true" /></button>
+          {closeUp && (
+            <button type="button" aria-label="Whole globe" title="Whole globe" onClick={flyOut}>
+              <Earth aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="gv-zoom-step"
+            aria-label="Zoom in"
+            title="Zoom in"
+            onClick={() => zoomBy(ZOOM_STEP)}
+          >
+            <Plus aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="gv-zoom-step"
+            aria-label="Zoom out"
+            title="Zoom out"
+            onClick={() => zoomBy(1 / ZOOM_STEP)}
+          >
+            <Minus aria-hidden="true" />
+          </button>
         </div>
       )}
 
       {source && (
         <p className="gv-tile-credit">
           <Credit {...source.credit} />
-          {closeUp && source.labelCredit && <> · <Credit {...source.labelCredit} /></>}
+          {closeUp && source.labelCredit && (
+            <>
+              {' '}
+              · <Credit {...source.labelCredit} />
+            </>
+          )}
         </p>
       )}
 
@@ -879,7 +1106,8 @@ export default function GlobeView({ onSelectEvent, theme, active = true, events:
 
       <p className="gv-status" data-status={status} aria-live="polite">
         <i aria-hidden="true" />
-        {status === 'live' && `${shown} events${hidden > 0 ? ` (${hidden} filtered out)` : ''}${clusters.length ? ` · ${clusters.length} crowded areas` : ''}${lastUpdated ? ` · updated ${lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}`}
+        {status === 'live' &&
+          `${shown} events${hidden > 0 ? ` (${hidden} filtered out)` : ''}${clusters.length ? ` · ${clusters.length} crowded areas` : ''}${lastUpdated ? ` · updated ${lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}`}
         {status === 'loading' && <Waiting>Loading events…</Waiting>}
         {status === 'offline' && `Can't reach the events API, retrying${events.length ? ' (showing last data)' : ''}`}
       </p>

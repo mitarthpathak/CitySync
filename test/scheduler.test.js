@@ -8,7 +8,15 @@ process.env.EARTH_ENGINE_PROJECT = ''; // its client library has a network of it
 const { test, before, after, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { SOURCES } = require('../lib/sources');
-const { startScheduler, stopScheduler, getEvents, getSourceReport, getSourcesApiReport, refresh, updates } = require('../lib/normalize');
+const {
+  startScheduler,
+  stopScheduler,
+  getEvents,
+  getSourceReport,
+  getSourcesApiReport,
+  refresh,
+  updates,
+} = require('../lib/normalize');
 const { event } = require('./helpers');
 
 const heard = [];
@@ -16,7 +24,9 @@ let atStart;
 before(async () => {
   mock.method(console, 'warn', () => {});
   mock.method(console, 'log', () => {});
-  mock.method(globalThis, 'fetch', async () => { throw new TypeError('fetch failed'); });
+  mock.method(globalThis, 'fetch', async () => {
+    throw new TypeError('fetch failed');
+  });
   const running = startScheduler();
   atStart = await getSourceReport();
   await running;
@@ -27,13 +37,21 @@ after(stopScheduler);
 /** A source from the registry with a different adapter. */
 const source = (key, run, over) => ({ ...SOURCES.find((s) => s.key === key), run, ...over });
 const status = async (key) => (await getSourceReport()).sources[key];
-const down = async () => { throw new Error('HTTP 503'); };
+const down = async () => {
+  throw new Error('HTTP 503');
+};
 
 test('nothing simulated is served, whatever is down', async () => {
   const events = await getEvents();
   assert.ok(events.length > 100, 'bundled data is still there');
-  assert.deepEqual(events.filter((e) => e.isSimulated || e.tag === 'SIMULATED' || e.layer === 'simulated'), []);
-  assert.ok(events.some((e) => e.type === 'traffic' && e.tag === 'ESTIMATED'), 'and so are the estimates');
+  assert.deepEqual(
+    events.filter((e) => e.isSimulated || e.tag === 'SIMULATED' || e.layer === 'simulated'),
+    [],
+  );
+  assert.ok(
+    events.some((e) => e.type === 'traffic' && e.tag === 'ESTIMATED'),
+    'and so are the estimates',
+  );
   assert.ok(!SOURCES.some((s) => s.simulated), 'no demo source outside mock mode');
 });
 

@@ -13,10 +13,16 @@ export default function ContractDemo() {
   return (
     <div style={{ padding: 32, fontFamily: 'Arial, Helvetica, sans-serif', maxWidth: 640, margin: '0 auto' }}>
       <h1>Contract demo</h1>
-      <p style={{ color: '#6c706b' }}>Toggles between feat/local's and feat/globe's stub integration points. See docs/CONTRACT.md.</p>
+      <p style={{ color: '#6c706b' }}>
+        Toggles between feat/local's and feat/globe's stub integration points. See docs/CONTRACT.md.
+      </p>
       <div role="tablist" style={{ display: 'flex', gap: 8, margin: '16px 0' }}>
-        <button role="tab" aria-selected={tab === 'globe'} onClick={() => setTab('globe')}>Globe</button>
-        <button role="tab" aria-selected={tab === 'local'} onClick={() => setTab('local')}>Local</button>
+        <button role="tab" aria-selected={tab === 'globe'} onClick={() => setTab('globe')}>
+          Globe
+        </button>
+        <button role="tab" aria-selected={tab === 'local'} onClick={() => setTab('local')}>
+          Local
+        </button>
       </div>
       {tab === 'globe' ? <GlobeView onOpenLocal={() => setTab('local')} /> : <LocalView />}
     </div>

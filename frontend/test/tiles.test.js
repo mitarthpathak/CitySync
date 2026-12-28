@@ -1,7 +1,22 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { altitudeFor, ancestorOf, childrenOf, colLng, directionOf, focalPx, keyOf, levelFor, pickTiles, placeOf, rowLat, sharpnessFor, texelSize, tileAt } from '../src/lib/tiles.js'
+import {
+  altitudeFor,
+  ancestorOf,
+  childrenOf,
+  colLng,
+  directionOf,
+  focalPx,
+  keyOf,
+  levelFor,
+  pickTiles,
+  placeOf,
+  rowLat,
+  sharpnessFor,
+  texelSize,
+  tileAt,
+} from '../src/lib/tiles.js'
 import { MAP_SOURCES } from '../src/lib/mapSources.js'
 
 const JAIPUR = [26.9124, 75.7873]
@@ -18,7 +33,9 @@ function look([lat, lng], km, { width, height }) {
   camera.position.set(x, y, z).multiplyScalar(1 + altitude)
   camera.lookAt(0, 0, 0)
   camera.updateMatrixWorld()
-  const { planes } = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+  const { planes } = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+  )
   const view = {
     camera: camera.position,
     altitude,
@@ -68,7 +85,8 @@ test('every spot on the screen lies on exactly one tile: at any height, across t
         const { view, seen } = look(place, km, screen)
         const picked = pickTiles(view, { ...RANGE, sharpness: 1.4 })
         assert.ok(seen.length > 40)
-        for (const spot of seen) assert.equal(under(spot, picked).length, 1, `${spot.lat},${spot.lng} from ${km} km over ${place}`)
+        for (const spot of seen)
+          assert.equal(under(spot, picked).length, 1, `${spot.lat},${spot.lng} from ${km} km over ${place}`)
       }
     }
   }
@@ -92,17 +110,30 @@ test('the closer, the sharper, without a flood of tiles', () => {
   const wall = { width: 5120, height: 2880 }
   const coarser = sharpnessFor(wall.width, wall.height, sharpness, 130)
   assert.ok(coarser > sharpness)
-  for (const km of [12_000, 700, 6]) assert.ok(pickTiles(look(JAIPUR, km, wall).view, { ...RANGE, sharpness: coarser }).length <= 200)
+  for (const km of [12_000, 700, 6])
+    assert.ok(pickTiles(look(JAIPUR, km, wall).view, { ...RANGE, sharpness: coarser }).length <= 200)
 })
 
 test('where the server has no closer picture the last real one stays, and the camera stops there', () => {
   const { view, seen } = look(JAIPUR, 2, DESKTOP)
-  const picked = pickTiles(view, { ...RANGE, sharpness: 1.2, exists: ({ level, x }) => level <= 13 || (level === 14 && x % 2 === 0) })
+  const picked = pickTiles(view, {
+    ...RANGE,
+    sharpness: 1.2,
+    exists: ({ level, x }) => level <= 13 || (level === 14 && x % 2 === 0),
+  })
   assert.ok(picked.every(({ level }) => level === 13 || level === 14))
-  for (const spot of seen) assert.ok(under(spot, picked).some(({ level }) => level === 13), 'the coarser tile fills the gaps between the finer ones')
+  for (const spot of seen)
+    assert.ok(
+      under(spot, picked).some(({ level }) => level === 13),
+      'the coarser tile fills the gaps between the finer ones',
+    )
 
   const focal = focalPx(DESKTOP.height, FOV)
-  for (const [level, lat] of [[13, 0], [17, 26.9], [19, -51]]) {
+  for (const [level, lat] of [
+    [13, 0],
+    [17, 26.9],
+    [19, -51],
+  ]) {
     const end = altitudeFor(level, lat, 1.5, focal)
     assert.equal(levelFor(end * 1.001, lat, 1.5, focal), level)
     assert.equal(levelFor(end * 0.999, lat, 1.5, focal), level + 1)
@@ -121,12 +152,24 @@ test('map sources: no key, credited, and the right address for a tile', () => {
   assert.equal(openStreetMap.layers[0].url(tile), 'https://tile.openstreetmap.org/12/2910/1723.png') // their rules ask for exactly this
   assert.match(openStreetMap.credit.text, /OpenStreetMap contributors/)
   assert.equal(openStreetMap.credit.href, 'https://www.openstreetmap.org/copyright')
-  for (const [source, service] of [[streets, 'World_Street_Map'], [imagery, 'World_Imagery']]) { // Esri: row before column
-    assert.match(source.layers[0].url(tile), new RegExp(`^https://(server|services)\\.arcgisonline\\.com/ArcGIS/rest/services/${service}/MapServer/tile/12/1723/2910$`))
+  for (const [source, service] of [
+    [streets, 'World_Street_Map'],
+    [imagery, 'World_Imagery'],
+  ]) {
+    // Esri: row before column
+    assert.match(
+      source.layers[0].url(tile),
+      new RegExp(
+        `^https://(server|services)\\.arcgisonline\\.com/ArcGIS/rest/services/${service}/MapServer/tile/12/1723/2910$`,
+      ),
+    )
   }
   for (const { layers, credit, labelCredit } of Object.values(MAP_SOURCES).flat()) {
     assert.ok(credit.text)
-    assert.equal(Boolean(labelCredit?.text), layers.some(({ labels }) => labels))
+    assert.equal(
+      Boolean(labelCredit?.text),
+      layers.some(({ labels }) => labels),
+    )
     for (const { url, blank, maxLevel } of layers) {
       const address = new URL(url(tile))
       assert.equal(address.protocol, 'https:')

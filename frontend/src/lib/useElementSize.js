@@ -16,7 +16,10 @@ export function useElementSize(ref) {
       })
     })
     observer.observe(el)
-    return () => { cancelAnimationFrame(frame); observer.disconnect() }
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
   }, [ref])
   return size
 }

@@ -29,7 +29,13 @@ test('every source feeds a layer the schema knows', () => {
 });
 
 test('geometry: holes are outside', () => {
-  const ring = (a, b) => [[a, a], [b, a], [b, b], [a, b], [a, a]];
+  const ring = (a, b) => [
+    [a, a],
+    [b, a],
+    [b, b],
+    [a, b],
+    [a, a],
+  ];
   const donut = { type: 'Polygon', coordinates: [ring(0, 10), ring(4, 6)] };
   assert.equal(geometryContains(donut, 2, 2), true);
   assert.equal(geometryContains(donut, 5, 5), false);
@@ -49,7 +55,12 @@ test('time: local Open-Meteo hours become real instants', () => {
 
 test('time: kind of day and clock labels in India', () => {
   const kind = (date) => dayTypeOf(istClock(Date.parse(`${date}T00:30+05:30`)));
-  assert.deepEqual(['2026-12-21', '2026-12-19', '2026-12-20', '2026-12-25'].map(kind), ['work', 'saturday', 'off', 'off']);
+  assert.deepEqual(['2026-12-21', '2026-12-19', '2026-12-20', '2026-12-25'].map(kind), [
+    'work',
+    'saturday',
+    'off',
+    'off',
+  ]);
   assert.deepEqual([0, 9, 9.5, 12, 21.5].map(clockLabel), ['12 AM', '9 AM', '9:30 AM', '12 PM', '9:30 PM']);
 });
 
@@ -62,23 +73,41 @@ test('time: the clock at a point, from whichever service knows it, else from the
 });
 
 test('hazard names in several languages map to one vocabulary', () => {
-  const cases = { 'Yellow Fog warning': 'fog', 'NEIGE ET VERGLAS': 'ice', 'Aviso de vientos de nivel amarillo': 'wind', 'VENT VIOLENT': 'wind', 'Forest fire danger': 'wildfire', 'Coastalevent': 'coastal', 'Other severe event': 'other' };
+  const cases = {
+    'Yellow Fog warning': 'fog',
+    'NEIGE ET VERGLAS': 'ice',
+    'Aviso de vientos de nivel amarillo': 'wind',
+    'VENT VIOLENT': 'wind',
+    'Forest fire danger': 'wildfire',
+    Coastalevent: 'coastal',
+    'Other severe event': 'other',
+  };
   for (const [text, kind] of Object.entries(cases)) assert.equal(classifyHazard(text).kind, kind, text);
 });
 
 test('sachet: RSS items and CAP documents parse; an unrelated page yields nothing', () => {
-  const rss = '<rss><channel><item><title>Dense Fog</title><link>https://x/cap?id=1</link><guid>1</guid><author>a (IMD)</author><pubDate>Tue, 22 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>';
+  const rss =
+    '<rss><channel><item><title>Dense Fog</title><link>https://x/cap?id=1</link><guid>1</guid><author>a (IMD)</author><pubDate>Tue, 22 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>';
   assert.equal(parseFeed(rss)[0].title, 'Dense Fog');
   assert.deepEqual(parseFeed('<html><body>maintenance</body></html>'), []);
-  const cap = parseCap('<cap:alert><cap:identifier>1</cap:identifier><cap:info><cap:language>hi</cap:language><cap:event>X</cap:event></cap:info><cap:info><cap:language>en-IN</cap:language><cap:event>Fog</cap:event></cap:info></cap:alert>');
+  const cap = parseCap(
+    '<cap:alert><cap:identifier>1</cap:identifier><cap:info><cap:language>hi</cap:language><cap:event>X</cap:event></cap:info><cap:info><cap:language>en-IN</cap:language><cap:event>Fog</cap:event></cap:info></cap:alert>',
+  );
   assert.equal(cap.event, 'Fog');
   assert.throws(() => parseCap('<html></html>'));
 });
 
 test('point conditions: unix times, missing values stay null, fromNow starts at the current hour', () => {
   const hour = Math.floor(Date.now() / 3600000) * 3600;
-  const w = parseWeather({ utc_offset_seconds: 0, current: { time: hour, temperature_2m: 3, weather_code: 0 }, hourly: { time: [hour - 3600, hour, hour + 3600], temperature_2m: [1, null, 3] } });
-  assert.deepEqual(w.hours.map((h) => h.tempC), [1, null, 3]);
+  const w = parseWeather({
+    utc_offset_seconds: 0,
+    current: { time: hour, temperature_2m: 3, weather_code: 0 },
+    hourly: { time: [hour - 3600, hour, hour + 3600], temperature_2m: [1, null, 3] },
+  });
+  assert.deepEqual(
+    w.hours.map((h) => h.tempC),
+    [1, null, 3],
+  );
   assert.equal(fromNow(w.hours).length, 2);
   assert.equal(parseAir({ hourly: { time: [hour], us_aqi: [55] }, current: {} }).current, null);
   assert.throws(() => parseWeather({}));
@@ -86,7 +115,8 @@ test('point conditions: unix times, missing values stay null, fromNow starts at 
 
 test('rivers: every corrected model cell stays next to its city', () => {
   const { world, jaipur } = require('../config/river-points');
-  for (const p of [...world, ...jaipur]) if (p.cell) assert.ok(haversineKm(p.lat, p.lng, p.cell.lat, p.cell.lng) < 20, p.name);
+  for (const p of [...world, ...jaipur])
+    if (p.cell) assert.ok(haversineKm(p.lat, p.lng, p.cell.lat, p.cell.lng) < 20, p.name);
 });
 
 test('nearest place reads naturally', () => {

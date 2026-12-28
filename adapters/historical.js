@@ -19,8 +19,8 @@ async function fetchHistorical() {
   for (const year of years) {
     const day = `${year}-${date}`;
     const data = await fetchJson(
-      `https://archive-api.open-meteo.com/v1/archive?latitude=${POINT.lat}&longitude=${POINT.lng}`
-      + `&start_date=${day}&end_date=${day}&daily=temperature_2m_mean,precipitation_sum&timezone=Asia%2FKolkata`,
+      `https://archive-api.open-meteo.com/v1/archive?latitude=${POINT.lat}&longitude=${POINT.lng}` +
+        `&start_date=${day}&end_date=${day}&daily=temperature_2m_mean,precipitation_sum&timezone=Asia%2FKolkata`,
     );
     rows.push({ year, temp: data.daily?.temperature_2m_mean?.[0], rain: data.daily?.precipitation_sum?.[0] });
   }
@@ -29,24 +29,26 @@ async function fetchHistorical() {
   const average = valid.reduce((sum, r) => sum + r.temp, 0) / valid.length;
   const label = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-  return [makeEvent({
-    id: `historical-jaipur-${now.toISOString().slice(0, 10)}`,
-    type: 'climate',
-    layer: 'historical_baseline',
-    tag: 'REAL_STATIC',
-    sourceUrl: 'https://open-meteo.com/en/docs/historical-weather-api',
-    title: `Jaipur seasonal baseline: ${average.toFixed(1)}°C mean on ${label}`,
-    ...POINT,
-    timestamp: `${now.toISOString().slice(0, 10)}T00:00:00Z`,
-    severity: 1,
-    source: 'Open-Meteo Archive',
-    raw: {
-      comparison_date: date,
-      yearly_values: valid.map((r) => `${r.year}: ${r.temp}°C, ${r.rain ?? 0} mm rain`),
-      baseline_temp_c: Number(average.toFixed(1)),
-      note: 'Historical reference, not a live observation.',
-    },
-  })];
+  return [
+    makeEvent({
+      id: `historical-jaipur-${now.toISOString().slice(0, 10)}`,
+      type: 'climate',
+      layer: 'historical_baseline',
+      tag: 'REAL_STATIC',
+      sourceUrl: 'https://open-meteo.com/en/docs/historical-weather-api',
+      title: `Jaipur seasonal baseline: ${average.toFixed(1)}°C mean on ${label}`,
+      ...POINT,
+      timestamp: `${now.toISOString().slice(0, 10)}T00:00:00Z`,
+      severity: 1,
+      source: 'Open-Meteo Archive',
+      raw: {
+        comparison_date: date,
+        yearly_values: valid.map((r) => `${r.year}: ${r.temp}°C, ${r.rain ?? 0} mm rain`),
+        baseline_temp_c: Number(average.toFixed(1)),
+        note: 'Historical reference, not a live observation.',
+      },
+    }),
+  ];
 }
 
 module.exports = { fetchHistorical };

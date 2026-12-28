@@ -26,8 +26,15 @@ export default function SnapSheet({ peek, snap, onSnap, header, children, label 
   const stops = { full: 0, half: Math.min(height - peek, height * 0.42), peek: height - peek }
   const y = useMotionValue(stops[snap])
   const target = stops[snap]
-  const settle = useCallback((to, velocity = 0) => animate(y, to, reduced ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 38, velocity }), [y, reduced])
-  useEffect(() => { const run = settle(target); return () => run.stop() }, [target, settle])
+  const settle = useCallback(
+    (to, velocity = 0) =>
+      animate(y, to, reduced ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 38, velocity }),
+    [y, reduced],
+  )
+  useEffect(() => {
+    const run = settle(target)
+    return () => run.stop()
+  }, [target, settle])
 
   const moved = useRef(false) // did this touch drag the sheet? Then its click is not a tap.
   const start = (e) => controls.start(e)
@@ -35,7 +42,10 @@ export default function SnapSheet({ peek, snap, onSnap, header, children, label 
     const aim = y.get() + velocity.y * FLING
     const next = ORDER.reduce((best, s) => (Math.abs(stops[s] - aim) < Math.abs(stops[best] - aim) ? s : best), 'peek')
     if (next === snap) settle(stops[next], velocity.y)
-    else { tick(); onSnap(next) }
+    else {
+      tick()
+      onSnap(next)
+    }
   }
 
   return (
@@ -50,13 +60,29 @@ export default function SnapSheet({ peek, snap, onSnap, header, children, label 
       dragMomentum={false}
       dragConstraints={{ top: 0, bottom: stops.peek }}
       dragElastic={0.06}
-      onDrag={() => { moved.current = true }}
+      onDrag={() => {
+        moved.current = true
+      }}
       onDragEnd={onDragEnd}
-      onPointerDownCapture={() => { moved.current = false }}
-      onClickCapture={(e) => { if (moved.current) { e.preventDefault(); e.stopPropagation(); moved.current = false } }}
+      onPointerDownCapture={() => {
+        moved.current = false
+      }}
+      onClickCapture={(e) => {
+        if (moved.current) {
+          e.preventDefault()
+          e.stopPropagation()
+          moved.current = false
+        }
+      }}
     >
       <div className="mb-sheet-head" onPointerDown={start}>
-        <button type="button" className="mb-grab" aria-label={snap === 'peek' ? 'Show more' : 'Show less'} aria-expanded={snap !== 'peek'} onClick={() => onSnap(snap === 'peek' ? 'half' : 'peek')} />
+        <button
+          type="button"
+          className="mb-grab"
+          aria-label={snap === 'peek' ? 'Show more' : 'Show less'}
+          aria-expanded={snap !== 'peek'}
+          onClick={() => onSnap(snap === 'peek' ? 'half' : 'peek')}
+        />
         {header}
       </div>
       <div className="mb-sheet-body" onPointerDown={snap === 'full' ? undefined : start} inert={snap === 'peek'}>

@@ -6,7 +6,8 @@ import { isLand } from '../src/lib/landMask.js'
 
 const JAIPUR = [26.9124, 75.7873]
 const at = (iso) => Date.parse(iso)
-const near = (ms, iso, minutes = 4) => assert.ok(Math.abs(ms - at(iso)) < minutes * 60_000, `${new Date(ms).toISOString()} is not near ${iso}`)
+const near = (ms, iso, minutes = 4) =>
+  assert.ok(Math.abs(ms - at(iso)) < minutes * 60_000, `${new Date(ms).toISOString()} is not near ${iso}`)
 
 test('sunrise and sunset match the almanac', () => {
   const jaipur = sunTimes(...JAIPUR, at('2026-12-23T06:00:00Z'))
@@ -24,14 +25,27 @@ test('the sky follows the sun and the weather', () => {
   assert.equal(phaseOf(...JAIPUR, at('2026-12-23T18:30:00Z')), 'night')
   assert.equal(phaseOf(...JAIPUR, at('2026-12-23T01:42:00Z')), 'dawn')
   assert.equal(phaseOf(...JAIPUR, at('2026-12-23T12:08:00Z')), 'dusk')
-  assert.deepEqual([0, 3, 45, 63, 75, 95, undefined].map(weatherKind), ['clear', 'cloud', 'fog', 'rain', 'snow', 'storm', weatherKind(null)])
+  assert.deepEqual([0, 3, 45, 63, 75, 95, undefined].map(weatherKind), [
+    'clear',
+    'cloud',
+    'fog',
+    'rain',
+    'snow',
+    'storm',
+    weatherKind(null),
+  ])
   const sky = skyOf({ lat: JAIPUR[0], lng: JAIPUR[1], code: 63, ms: at('2026-12-23T18:30:00Z') })
   assert.equal(sky.kind, 'rain')
   assert.equal(sky.colors.length, 3)
 })
 
-test('hours: the place\'s own clock, the current hour, round axis ticks', () => {
-  assert.equal(placeTime('2026-12-23T18:30:00Z', 19800, { hour: 'numeric', hourCycle: 'h23' }).replace(/^24$/, '00').padStart(2, '0'), '00')
+test("hours: the place's own clock, the current hour, round axis ticks", () => {
+  assert.equal(
+    placeTime('2026-12-23T18:30:00Z', 19800, { hour: 'numeric', hourCycle: 'h23' })
+      .replace(/^24$/, '00')
+      .padStart(2, '0'),
+    '00',
+  )
   const hours = ['2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z', '2026-01-01T02:00:00Z'].map((time) => ({ at: time }))
   assert.equal(nowIndexOf(hours, at('2026-01-01T01:40:00Z')), 1)
   const ticks = ticksFor(11, 26)
@@ -39,8 +53,20 @@ test('hours: the place\'s own clock, the current hour, round axis ticks', () => 
 })
 
 test('the dotted globe has land where there is land', () => {
-  for (const [name, lat, lng] of [['Jaipur', ...JAIPUR], ['Sahara', 23, 10], ['Brazil', -10, -52], ['Australia', -25, 134], ['Siberia', 62, 100]]) assert.equal(isLand(lat, lng), true, name)
-  for (const [name, lat, lng] of [['Atlantic', 30, -40], ['Pacific', 0, -140], ['Indian Ocean', -25, 80]]) assert.equal(isLand(lat, lng), false, name)
+  for (const [name, lat, lng] of [
+    ['Jaipur', ...JAIPUR],
+    ['Sahara', 23, 10],
+    ['Brazil', -10, -52],
+    ['Australia', -25, 134],
+    ['Siberia', 62, 100],
+  ])
+    assert.equal(isLand(lat, lng), true, name)
+  for (const [name, lat, lng] of [
+    ['Atlantic', 30, -40],
+    ['Pacific', 0, -140],
+    ['Indian Ocean', -25, 80],
+  ])
+    assert.equal(isLand(lat, lng), false, name)
 })
 
 test('the sun stands over the subsolar point, and on the other side it is midnight', () => {

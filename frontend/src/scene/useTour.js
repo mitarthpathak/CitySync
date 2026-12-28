@@ -14,16 +14,21 @@ export function useTour({ events, active, focus, loop = false, onFlyTo, onMoved 
   const current = events.find((e) => e.id === focus?.event.id) ?? null
   const index = events.findIndex((e) => e.id === (current?.id ?? visitedId))
 
-  const visit = useCallback((event) => {
-    setVisitedId(event.id)
-    onFlyTo(event)
-  }, [onFlyTo])
+  const visit = useCallback(
+    (event) => {
+      setVisitedId(event.id)
+      onFlyTo(event)
+    },
+    [onFlyTo],
+  )
   const go = (i) => {
     if (!events[i]) return
     visit(events[i])
     onMoved?.(i)
   }
-  const step = (by) => { if (events.length) go((Math.max(index, by > 0 ? -1 : 0) + by + events.length) % events.length) }
+  const step = (by) => {
+    if (events.length) go((Math.max(index, by > 0 ? -1 : 0) + by + events.length) % events.length)
+  }
 
   // Read at the moment the timer fires, so new events or filters do not restart the wait.
   const next = useRef(null)

@@ -17,7 +17,8 @@ const DENSE_PER_SQ_KM = 10000;
 
 function fetchJctslPtal() {
   const data = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-  if (!data.updatedAt || !data.wards?.length) throw new Error('JCTSL-PTAL import has not been built yet (run scripts/fetch-jctsl-ptal.js)');
+  if (!data.updatedAt || !data.wards?.length)
+    throw new Error('JCTSL-PTAL import has not been built yet (run scripts/fetch-jctsl-ptal.js)');
   const labels = { 1: 'low', 2: 'medium', 3: 'high' };
   return data.wards.map((w) => {
     const level = labels[w.min_accessibility_cat] ?? 'unknown';

@@ -65,7 +65,9 @@ async function fetchPoint(point) {
 
 async function fetchFlood() {
   const settled = await Promise.allSettled(ALL_POINTS.map(fetchPoint));
-  const results = settled.map((r, i) => (r.status === 'fulfilled' ? r.value : { point: ALL_POINTS[i], outcome: 'error', error: r.reason?.message }));
+  const results = settled.map((r, i) =>
+    r.status === 'fulfilled' ? r.value : { point: ALL_POINTS[i], outcome: 'error', error: r.reason?.message },
+  );
   lastStats = {
     checked: results.length,
     events: results.filter((r) => r.outcome === 'event').length,

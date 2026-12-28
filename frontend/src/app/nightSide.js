@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { subsolarPoint } from '../lib/sky.js'
 import { smoothstep } from '../lib/tiles.js'
 
-const VERTEX = /* glsl */`
+const VERTEX = /* glsl */ `
 varying vec2 vUv;
 varying vec3 vNormalWorld;
 void main() {
@@ -12,7 +12,7 @@ void main() {
 }`
 
 // light: 1 where the sun is up, 0 once it is ~12 degrees below the horizon (the end of dusk).
-const FRAGMENT = /* glsl */`
+const FRAGMENT = /* glsl */ `
 uniform sampler2D lights;
 uniform vec3 sun;
 uniform float shade;
@@ -42,8 +42,22 @@ void main() {
  */
 export function createNightSide({ radius, toWorld, texture }) {
   let lights = null
-  const uniforms = { lights: { value: null }, sun: { value: new THREE.Vector3(1, 0, 0) }, shade: { value: 0.8 }, glow: { value: 1 } }
-  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
+  const uniforms = {
+    lights: { value: null },
+    sun: { value: new THREE.Vector3(1, 0, 0) },
+    shade: { value: 0.8 },
+    glow: { value: 1 },
+  }
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: VERTEX,
+    fragmentShader: FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+  })
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.0012, 96, 64), material)
   mesh.rotation.y = -Math.PI / 2 // three-globe turns its own sphere the same way
   mesh.renderOrder = -1 // before the event sprites, which are transparent too

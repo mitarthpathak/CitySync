@@ -36,10 +36,12 @@ function hourlyFrom(reports, nowMs) {
 /** Same shape as pointConditions' parseWeather. Throws when neither source covers the place. */
 async function fetchBackupWeather(lat, lng, nowMs = Date.now()) {
   const thisHour = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
-  const [station, forecast] = (await Promise.allSettled([
-    fetchNearestStation(lat, lng, nowMs),
-    fetchHours(lat, lng, thisHour - 24 * HOUR_MS, thisHour + 24 * HOUR_MS),
-  ])).map((r) => (r.status === 'fulfilled' ? r.value : null));
+  const [station, forecast] = (
+    await Promise.allSettled([
+      fetchNearestStation(lat, lng, nowMs),
+      fetchHours(lat, lng, thisHour - 24 * HOUR_MS, thisHour + 24 * HOUR_MS),
+    ])
+  ).map((r) => (r.status === 'fulfilled' ? r.value : null));
   if (!station && !forecast) throw new Error('neither airport reports nor the DWD forecast for this place');
 
   const rows = new Map((forecast ?? []).map((h) => [h.at, h]));

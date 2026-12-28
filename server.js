@@ -14,7 +14,15 @@ const { wards, getWard } = require('./lib/wards');
 const { buildArea } = require('./lib/area');
 const { rateLimit } = require('./lib/rateLimit');
 const { readJson } = require('./lib/runtimeCache');
-const { parseCenter, parseRadius, parseScope, parseLayers, parseMinSeverity, parseLimit, parseAdmin } = require('./lib/params');
+const {
+  parseCenter,
+  parseRadius,
+  parseScope,
+  parseLayers,
+  parseMinSeverity,
+  parseLimit,
+  parseAdmin,
+} = require('./lib/params');
 const { prefetchPoint } = require('./adapters/pointConditions');
 const { stream, closeStreams } = require('./routes/stream');
 
@@ -25,7 +33,9 @@ app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
   next();
 });
-app.use(cors({ exposedHeaders: ['Retry-After'], ...(config.corsOrigins.length ? { origin: config.corsOrigins } : {}) })); // default: any origin (public read-only data)
+app.use(
+  cors({ exposedHeaders: ['Retry-After'], ...(config.corsOrigins.length ? { origin: config.corsOrigins } : {}) }),
+); // default: any origin (public read-only data)
 app.use(compression());
 app.get('/api/stream', stream); // before the rate limit: one long connection, and refusing it only makes a client poll more
 app.use(['/events', '/events.geojson', '/health', '/api'], rateLimit(config.rateLimitPerMinute), (req, res, next) => {
@@ -55,10 +65,17 @@ app.get('/events', async (req, res) => {
 // Same query, as GeoJSON: drops straight into QGIS, kepler.gl, Leaflet, geojson.io...
 app.get('/events.geojson', async (req, res) => {
   const events = await queryEvents(req.query);
-  res.type('application/geo+json').send(JSON.stringify({
-    type: 'FeatureCollection',
-    features: events.map(({ lat, lng, id, ...properties }) => ({ type: 'Feature', id, geometry: { type: 'Point', coordinates: [lng, lat] }, properties })),
-  }));
+  res.type('application/geo+json').send(
+    JSON.stringify({
+      type: 'FeatureCollection',
+      features: events.map(({ lat, lng, id, ...properties }) => ({
+        type: 'Feature',
+        id,
+        geometry: { type: 'Point', coordinates: [lng, lat] },
+        properties,
+      })),
+    }),
+  );
 });
 
 // GET /health
@@ -69,7 +86,17 @@ app.get('/events.geojson', async (req, res) => {
 //   waitingSources  number of those still without a first answer since the server started
 app.get('/health', async (req, res) => {
   const { events, feeds, sources, layers, liveSources, waitingSources } = await getSourceReport();
-  res.json({ status: 'ok', mode: config.useMock ? 'mock' : 'live', uptimeSec: Math.round(process.uptime()), feeds, count: events.length, liveSources, waitingSources, layers, sources });
+  res.json({
+    status: 'ok',
+    mode: config.useMock ? 'mock' : 'live',
+    uptimeSec: Math.round(process.uptime()),
+    feeds,
+    count: events.length,
+    liveSources,
+    waitingSources,
+    layers,
+    sources,
+  });
 });
 
 app.get('/api/wards', (req, res) => {
@@ -84,7 +111,11 @@ app.get('/api/wards/:id', (req, res) => {
 // One-line "now + next hours + what to do" summary for a point, plus the structured items.
 // The Local view reads the richer /api/local; this one is kept for simple clients.
 app.get('/api/brief', async (req, res) => {
-  const { brief } = await buildArea({ center: parseCenter(req.query), radiusKm: parseRadius(req.query), admin: parseAdmin(req.query) });
+  const { brief } = await buildArea({
+    center: parseCenter(req.query),
+    radiusKm: parseRadius(req.query),
+    admin: parseAdmin(req.query),
+  });
   res.json(brief);
 });
 
@@ -120,8 +151,14 @@ const EXPOSURE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 function refreshExposureIfOld() {
   try {
     if (Date.now() - Date.parse(readJson('jaipur-exposure.json').updatedAt) < EXPOSURE_MAX_AGE_MS) return;
-  } catch { /* missing or broken: rebuild */ }
-  spawn(process.execPath, ['scripts/fetch-exposure.js', '--runtime'], { cwd: __dirname, stdio: 'ignore', windowsHide: true }).unref();
+  } catch {
+    /* missing or broken: rebuild */
+  }
+  spawn(process.execPath, ['scripts/fetch-exposure.js', '--runtime'], {
+    cwd: __dirname,
+    stdio: 'ignore',
+    windowsHide: true,
+  }).unref();
 }
 
 if (require.main === module) {

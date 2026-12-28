@@ -22,7 +22,20 @@ const JAIPUR_STATIONS = [
 // GLOBAL: measured station AQI for a slice of the world city grid too, not just the
 // modelled reading cityAq already provides - kept to ~12 cities so one refresh cycle
 // stays a reasonable number of requests against a free WAQI token.
-const WORLD_STATION_NAMES = ['Delhi', 'Beijing', 'Tokyo', 'London', 'Cairo', 'New York', 'São Paulo', 'Bangkok', 'Lagos', 'Mexico City', 'Moscow', 'Sydney'];
+const WORLD_STATION_NAMES = [
+  'Delhi',
+  'Beijing',
+  'Tokyo',
+  'London',
+  'Cairo',
+  'New York',
+  'São Paulo',
+  'Bangkok',
+  'Lagos',
+  'Mexico City',
+  'Moscow',
+  'Sydney',
+];
 const WORLD_STATIONS = WORLD_CITIES.filter((c) => WORLD_STATION_NAMES.includes(c.name));
 
 async function fetchStation(station) {
@@ -33,7 +46,9 @@ async function fetchStation(station) {
   const waqi = await fetchJson(`https://api.waqi.info/feed/geo:${q}/?token=${encodeURIComponent(token)}`);
   const aqi = waqi?.data?.aqi;
   if (!Number.isFinite(aqi)) return null;
-  const modelAqi = await fetchJson(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${station.lat}&longitude=${station.lng}&current=us_aqi`)
+  const modelAqi = await fetchJson(
+    `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${station.lat}&longitude=${station.lng}&current=us_aqi`,
+  )
     .then((m) => m?.current?.us_aqi)
     .catch(() => null);
   // The gap between a real ground reading and the model is surfaced, not hidden - a

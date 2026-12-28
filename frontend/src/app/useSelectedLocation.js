@@ -33,7 +33,10 @@ export function useSelectedLocation() {
 
   const { location, radiusKm } = useMemo(() => fromSearch(current), [current])
   /** Opens the Local view there. From the globe that is a new history entry, so Back returns to it. */
-  const go = useCallback((next, radius) => navigate({ pathname: '/app/local', search: toSearch(next, radius) }, { replace: isLocal }), [navigate, isLocal])
+  const go = useCallback(
+    (next, radius) => navigate({ pathname: '/app/local', search: toSearch(next, radius) }, { replace: isLocal }),
+    [navigate, isLocal],
+  )
   const setLocation = useCallback((next) => go(next, radiusKm), [go, radiusKm])
   const setRadiusKm = useCallback((next) => go(location, next), [go, location])
 

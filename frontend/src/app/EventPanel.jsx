@@ -18,7 +18,13 @@ function LinkList({ items }) {
         const text = item.title || item.url
         return (
           <li key={item.url ?? i}>
-            {href ? <a href={href} target="_blank" rel="noreferrer noopener">{text}</a> : text}
+            {href ? (
+              <a href={href} target="_blank" rel="noreferrer noopener">
+                {text}
+              </a>
+            ) : (
+              text
+            )}
             {item.domain && <span> · {item.domain}</span>}
           </li>
         )
@@ -49,7 +55,14 @@ function ScoreBars({ scores }) {
   return (
     <div className="cp-score-bars">
       {Object.entries(scores).map(([label, value]) => (
-        <div key={label}><span>{label} <b>{value}</b></span><i><em style={{ width: `${value}%` }} /></i></div>
+        <div key={label}>
+          <span>
+            {label} <b>{value}</b>
+          </span>
+          <i>
+            <em style={{ width: `${value}%` }} />
+          </i>
+        </div>
       ))}
     </div>
   )
@@ -59,7 +72,11 @@ function ScoreBars({ scores }) {
 function TagBadge({ event }) {
   const tag = tagOf(event)
   const { label, badge } = TAGS[tag]
-  return <span className={badge ? 'cp-chip-sim' : 'cp-chip-tag'} data-tag={tag} title={label}>{badge ?? label.toUpperCase()}</span>
+  return (
+    <span className={badge ? 'cp-chip-sim' : 'cp-chip-tag'} data-tag={tag} title={label}>
+      {badge ?? label.toUpperCase()}
+    </span>
+  )
 }
 
 /**
@@ -119,13 +136,18 @@ export default function EventPanel({ event, onClose, onOpenLocal }) {
             <div className="cp-panel-badges">
               {event.type !== 'ward' && (
                 <span className="cp-chip-severity" style={{ '--chip-color': colorOf(event.severity) }}>
-                  <i /><span>Severity {event.severity} · {nameOf(event.severity)}</span>
+                  <i />
+                  <span>
+                    Severity {event.severity} · {nameOf(event.severity)}
+                  </span>
                 </span>
               )}
               <TagBadge event={event} />
             </div>
             {tagOf(event) === 'MEDIA_REPORTED' && (
-              <p className="cp-panel-note">Media mentions only: news coverage placed by a place name in the headline. Not a confirmed incident.</p>
+              <p className="cp-panel-note">
+                Media mentions only: news coverage placed by a place name in the headline. Not a confirmed incident.
+              </p>
             )}
             {tagOf(event) === 'ESTIMATED' && (
               <p className="cp-panel-note">Worked out by a model or from typical figures, not measured.</p>
@@ -135,7 +157,10 @@ export default function EventPanel({ event, onClose, onOpenLocal }) {
             )}
 
             {onOpenLocal && (
-              <button type="button" className="cp-panel-local" onClick={() => onOpenLocal(event)}><MapPin />Open the local view here</button>
+              <button type="button" className="cp-panel-local" onClick={() => onOpenLocal(event)}>
+                <MapPin />
+                Open the local view here
+              </button>
             )}
 
             <dl className="cp-panel-meta">
@@ -157,7 +182,9 @@ export default function EventPanel({ event, onClose, onOpenLocal }) {
               {event.timestamp && (
                 <div>
                   <dt>{tagOf(event) === 'REAL_STATIC' ? 'Data from' : 'When'}</dt>
-                  <dd>{formatAgo(event.timestamp)} <span>({formatAbsolute(event.timestamp)})</span></dd>
+                  <dd>
+                    {formatAgo(event.timestamp)} <span>({formatAbsolute(event.timestamp)})</span>
+                  </dd>
                 </div>
               )}
               <div>

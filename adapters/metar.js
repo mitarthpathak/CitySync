@@ -21,10 +21,29 @@ const SKY = { CAVOK: 0, CLR: 0, SKC: 0, NSC: 0, NCD: 0, FEW: 1, SCT: 2, BKN: 3, 
 // What is falling -> WMO code when light / moderate / heavy. Hail and ice pellets without a
 // thunderstorm have no code of their own here and take the nearest one.
 const FALLING = {
-  DZ: [51, 53, 55], RA: [61, 63, 65], SHRA: [80, 81, 82], FZDZ: [56, 57, 57], FZRA: [66, 67, 67], UP: [61, 61, 61],
-  SN: [71, 73, 75], SHSN: [85, 86, 86], SG: [77, 77, 77], PL: [77, 77, 77], GR: [82, 82, 82], GS: [81, 81, 81],
+  DZ: [51, 53, 55],
+  RA: [61, 63, 65],
+  SHRA: [80, 81, 82],
+  FZDZ: [56, 57, 57],
+  FZRA: [66, 67, 67],
+  UP: [61, 61, 61],
+  SN: [71, 73, 75],
+  SHSN: [85, 86, 86],
+  SG: [77, 77, 77],
+  PL: [77, 77, 77],
+  GR: [82, 82, 82],
+  GS: [81, 81, 81],
 };
-const IN_THE_AIR = { BR: 'Mist', HZ: 'Haze', FU: 'Smoke', DU: 'Dust', SA: 'Sand in the air', DS: 'Dust storm', SS: 'Sandstorm', VA: 'Volcanic ash' };
+const IN_THE_AIR = {
+  BR: 'Mist',
+  HZ: 'Haze',
+  FU: 'Smoke',
+  DU: 'Dust',
+  SA: 'Sand in the air',
+  DS: 'Dust storm',
+  SS: 'Sandstorm',
+  VA: 'Volcanic ash',
+};
 
 /** "-SHRA BR" + cloud cover + visibility -> { weatherCode, label }. */
 function decodeWeather(wxString, cover, visibilityMiles) {
@@ -42,7 +61,7 @@ function decodeWeather(wxString, cover, visibilityMiles) {
       return { weatherCode: code, label: labelOf(code) };
     }
     for (const w of what) {
-      const codes = how === 'BL' || how === 'DR' ? null : FALLING[how + w] ?? FALLING[w]; // blown about isn't falling
+      const codes = how === 'BL' || how === 'DR' ? null : (FALLING[how + w] ?? FALLING[w]); // blown about isn't falling
       if (codes) falling ??= codes[sign === '-' ? 0 : sign === '+' ? 2 : 1];
       else if (w === 'FG') fog ??= ['MI', 'BC', 'PR'].includes(how) ? 'Fog patches' : 'Fog';
       else if (IN_THE_AIR[w]) air ??= IN_THE_AIR[w];
@@ -50,13 +69,17 @@ function decodeWeather(wxString, cover, visibilityMiles) {
   }
   if (falling !== null) return { weatherCode: falling, label: labelOf(falling) };
   const dense = fog === 'Fog' || (Number(visibilityMiles) > 0 && Number(visibilityMiles) < FOG_BELOW_MILES);
-  if (dense) return { weatherCode: 45, label: fog === 'Fog' ? fog : air ?? 'Fog' };
+  if (dense) return { weatherCode: 45, label: fog === 'Fog' ? fog : (air ?? 'Fog') };
   return { weatherCode: sky, label: fog ?? air ?? labelOf(sky) };
 }
 
 /** "New York/La Guardia Arpt, NY, US" -> "New York/La Guardia Airport". */
 function stationName(name, id) {
-  const short = String(name ?? id).split(',')[0].replace(/\b(Arpt|Fld)\b/, 'Airport').replace(/\bIntl\b/, 'International').trim();
+  const short = String(name ?? id)
+    .split(',')[0]
+    .replace(/\b(Arpt|Fld)\b/, 'Airport')
+    .replace(/\bIntl\b/, 'International')
+    .trim();
   return /airport|airfield|air base|afb/i.test(short) ? short : `${short} Airport`;
 }
 
@@ -83,7 +106,11 @@ function parseReport(row) {
 }
 
 async function fetchReports(query) {
-  const body = await fetchText(`${API}?${query}&format=json`, { timeoutMs: 12000, accept: 'application/json', userAgent: USER_AGENT });
+  const body = await fetchText(`${API}?${query}&format=json`, {
+    timeoutMs: 12000,
+    accept: 'application/json',
+    userAgent: USER_AGENT,
+  });
   const rows = body ? JSON.parse(body) : []; // 204, no body: nobody there has reported
   if (!Array.isArray(rows)) throw new Error('unexpected payload: not a list of reports');
   return rows.map(parseReport).filter(Boolean);
@@ -110,7 +137,12 @@ const fetchStations = (ids, nowMs = Date.now()) => fetchLatest(`ids=${ids.join('
 async function fetchNearestStation(lat, lng, nowMs = Date.now()) {
   const dLat = SEARCH_KM / 111;
   const dLng = Math.min(10, dLat / Math.max(0.1, Math.cos((lat * Math.PI) / 180)));
-  const box = [Math.max(-90, lat - dLat), Math.max(-180, lng - dLng), Math.min(90, lat + dLat), Math.min(180, lng + dLng)];
+  const box = [
+    Math.max(-90, lat - dLat),
+    Math.max(-180, lng - dLng),
+    Math.min(90, lat + dLat),
+    Math.min(180, lng + dLng),
+  ];
   const [now] = [...(await fetchLatest(`bbox=${box.map((n) => n.toFixed(2)).join(',')}`, nowMs)).values()]
     .map((r) => ({ ...r, km: Math.round(haversineKm(lat, lng, r.lat, r.lng)) }))
     .filter((r) => r.km <= SEARCH_KM)

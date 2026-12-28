@@ -20,13 +20,69 @@ const ROADS = [
 // portal (read December 2026). `page` is its page for the monument.
 const PORTAL = 'https://www.incredibleindia.gov.in/en/rajasthan/jaipur';
 const MONUMENTS = [
-  { name: 'Amber Fort', lat: 26.98607, lng: 75.85008, hours: [[9, 18]], page: `${PORTAL}/amber-fort`, osm: 'relation/2591473', lightShow: [['English', 19.5], ['Hindi', 20]] },
-  { name: 'Jaigarh Fort', lat: 26.98469, lng: 75.8454, hours: [[9.5, 17]], page: `${PORTAL}/jaigarh-fort`, osm: 'node/542960968' },
-  { name: 'Nahargarh Fort', lat: 26.94003, lng: 75.81653, hours: [[10, 17.5]], page: `${PORTAL}/nahargarh-fort`, osm: 'node/4394275790' },
-  { name: 'Hawa Mahal', lat: 26.92393, lng: 75.82687, hours: [[9, 16.5]], page: `${PORTAL}/hawa-mahal`, osm: 'node/542886858' },
-  { name: 'City Palace', lat: 26.92621, lng: 75.82383, hours: [[9.5, 19.5]], page: `${PORTAL}/city-palace`, osm: 'way/455720627' },
-  { name: 'Jantar Mantar', lat: 26.92477, lng: 75.8245, hours: [[9, 17]], page: `${PORTAL}/jantar-mantar`, osm: 'way/102879535' },
-  { name: 'Albert Hall Museum', lat: 26.91169, lng: 75.8195, hours: [[9, 17], [19, 21.5]], page: `${PORTAL}/albert-hall-museum`, osm: 'way/229590208' },
+  {
+    name: 'Amber Fort',
+    lat: 26.98607,
+    lng: 75.85008,
+    hours: [[9, 18]],
+    page: `${PORTAL}/amber-fort`,
+    osm: 'relation/2591473',
+    lightShow: [
+      ['English', 19.5],
+      ['Hindi', 20],
+    ],
+  },
+  {
+    name: 'Jaigarh Fort',
+    lat: 26.98469,
+    lng: 75.8454,
+    hours: [[9.5, 17]],
+    page: `${PORTAL}/jaigarh-fort`,
+    osm: 'node/542960968',
+  },
+  {
+    name: 'Nahargarh Fort',
+    lat: 26.94003,
+    lng: 75.81653,
+    hours: [[10, 17.5]],
+    page: `${PORTAL}/nahargarh-fort`,
+    osm: 'node/4394275790',
+  },
+  {
+    name: 'Hawa Mahal',
+    lat: 26.92393,
+    lng: 75.82687,
+    hours: [[9, 16.5]],
+    page: `${PORTAL}/hawa-mahal`,
+    osm: 'node/542886858',
+  },
+  {
+    name: 'City Palace',
+    lat: 26.92621,
+    lng: 75.82383,
+    hours: [[9.5, 19.5]],
+    page: `${PORTAL}/city-palace`,
+    osm: 'way/455720627',
+  },
+  {
+    name: 'Jantar Mantar',
+    lat: 26.92477,
+    lng: 75.8245,
+    hours: [[9, 17]],
+    page: `${PORTAL}/jantar-mantar`,
+    osm: 'way/102879535',
+  },
+  {
+    name: 'Albert Hall Museum',
+    lat: 26.91169,
+    lng: 75.8195,
+    hours: [
+      [9, 17],
+      [19, 21.5],
+    ],
+    page: `${PORTAL}/albert-hall-museum`,
+    osm: 'way/229590208',
+  },
 ];
 
 module.exports = Object.freeze({ ROADS, MONUMENTS });

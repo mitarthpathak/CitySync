@@ -21,7 +21,9 @@ let lastStats = null;
 
 function haversineKm([lng1, lat1], [lng2, lat2]) {
   const toRad = (d) => (d * Math.PI) / 180;
-  const a = Math.sin(toRad(lat2 - lat1) / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(toRad(lng2 - lng1) / 2) ** 2;
+  const a =
+    Math.sin(toRad(lat2 - lat1) / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(toRad(lng2 - lng1) / 2) ** 2;
   return 6371 * 2 * Math.asin(Math.sqrt(a));
 }
 
@@ -30,49 +32,77 @@ async function route(origin, dest, token) {
   // Bhuvan is slow and answers with plain text on bad input, so parse defensively.
   const body = await fetchText(url, { timeoutMs: 20000 });
   let geo;
-  try { geo = JSON.parse(body); } catch { throw new Error(`bhuvan: non-JSON reply "${body.trim().slice(0, 60)}"`); }
-  const lines = (geo?.features ?? []).flatMap((f) => (f.geometry?.type === 'MultiLineString' ? f.geometry.coordinates : f.geometry?.type === 'LineString' ? [f.geometry.coordinates] : []));
+  try {
+    geo = JSON.parse(body);
+  } catch {
+    throw new Error(`bhuvan: non-JSON reply "${body.trim().slice(0, 60)}"`);
+  }
+  const lines = (geo?.features ?? []).flatMap((f) =>
+    f.geometry?.type === 'MultiLineString'
+      ? f.geometry.coordinates
+      : f.geometry?.type === 'LineString'
+        ? [f.geometry.coordinates]
+        : [],
+  );
   if (!lines.length) throw new Error('bhuvan: route has no geometry');
-  const roadKm = lines.reduce((sum, line) => sum + line.slice(1).reduce((s, p, i) => s + haversineKm(line[i], p), 0), 0);
+  const roadKm = lines.reduce(
+    (sum, line) => sum + line.slice(1).reduce((s, p, i) => s + haversineKm(line[i], p), 0),
+    0,
+  );
   const straightKm = haversineKm([origin.lng, origin.lat], [dest.lng, dest.lat]);
   const points = lines.flat();
   const step = Math.max(1, Math.ceil(points.length / MAX_ROUTE_POINTS));
-  return { roadKm, straightKm, segments: lines.length, geometry: lines.map((l) => l.filter((_, i) => i % step === 0 || i === l.length - 1).map(([x, y]) => [Number(x.toFixed(5)), Number(y.toFixed(5))])) };
+  return {
+    roadKm,
+    straightKm,
+    segments: lines.length,
+    geometry: lines.map((l) =>
+      l
+        .filter((_, i) => i % step === 0 || i === l.length - 1)
+        .map(([x, y]) => [Number(x.toFixed(5)), Number(y.toFixed(5))]),
+    ),
+  };
 }
 
 async function fetchForOrigin(origin, destinations, token) {
   // Sequential: Bhuvan's routing server is slow and drops parallel requests.
   const results = [];
   for (const dest of destinations) {
-    try { results.push({ dest, ...(await route(origin, dest, token)) }); } catch (err) { results.push({ dest, error: err.message }); }
+    try {
+      results.push({ dest, ...(await route(origin, dest, token)) });
+    } catch (err) {
+      results.push({ dest, error: err.message });
+    }
   }
   const now = new Date().toISOString();
-  const events = results.filter((r) => !r.error).map((r) => {
-    const detour = r.roadKm / r.straightKm;
-    return makeEvent({
-      id: `bhuvan-route-${origin.id}-${r.dest.name.replace(/\W+/g, '-')}`,
-      type: 'route',
-      layer: 'access_routes',
-      tag: 'REAL_STATIC',
-      sourceUrl: 'https://bhuvan.nrsc.gov.in/',
-      title: `Road route ${origin.label} → ${r.dest.name}: ${r.roadKm.toFixed(1)} km`,
-      lat: r.dest.lat,
-      lng: r.dest.lng,
-      timestamp: now,
-      severity: r.roadKm > 20 || detour > 1.8 ? 2 : 1,
-      source: 'ISRO Bhuvan routing',
-      raw: {
-        origin: origin.label,
-        destination: r.dest.name,
-        kind: r.dest.kind,
-        road_km: Number(r.roadKm.toFixed(2)),
-        straight_line_km: Number(r.straightKm.toFixed(2)),
-        detour_ratio: Number(detour.toFixed(2)),
-        route_geometry: r.geometry,
-        note: 'Road network route from ISRO Bhuvan. Distance only: no live traffic or travel time.',
-      },
+  const events = results
+    .filter((r) => !r.error)
+    .map((r) => {
+      const detour = r.roadKm / r.straightKm;
+      return makeEvent({
+        id: `bhuvan-route-${origin.id}-${r.dest.name.replace(/\W+/g, '-')}`,
+        type: 'route',
+        layer: 'access_routes',
+        tag: 'REAL_STATIC',
+        sourceUrl: 'https://bhuvan.nrsc.gov.in/',
+        title: `Road route ${origin.label} → ${r.dest.name}: ${r.roadKm.toFixed(1)} km`,
+        lat: r.dest.lat,
+        lng: r.dest.lng,
+        timestamp: now,
+        severity: r.roadKm > 20 || detour > 1.8 ? 2 : 1,
+        source: 'ISRO Bhuvan routing',
+        raw: {
+          origin: origin.label,
+          destination: r.dest.name,
+          kind: r.dest.kind,
+          road_km: Number(r.roadKm.toFixed(2)),
+          straight_line_km: Number(r.straightKm.toFixed(2)),
+          detour_ratio: Number(detour.toFixed(2)),
+          route_geometry: r.geometry,
+          note: 'Road network route from ISRO Bhuvan. Distance only: no live traffic or travel time.',
+        },
+      });
     });
-  });
   return { events, failed: results.filter((r) => r.error).map((r) => `${r.dest.name}: ${r.error}`) };
 }
 
@@ -87,8 +117,11 @@ async function fetchBhuvan() {
   for (const origin of LOCAL_POINTS) perOrigin.push(await fetchForOrigin(origin, destinations, token));
 
   const events = perOrigin.flatMap((r) => r.events);
-  lastStats = Object.fromEntries(LOCAL_POINTS.map((origin, i) => [origin.id, { routed: perOrigin[i].events.length, failed: perOrigin[i].failed }]));
-  if (!events.length) throw new Error(`bhuvan: every route failed (${perOrigin.flatMap((r) => r.failed)[0] ?? 'unknown'})`);
+  lastStats = Object.fromEntries(
+    LOCAL_POINTS.map((origin, i) => [origin.id, { routed: perOrigin[i].events.length, failed: perOrigin[i].failed }]),
+  );
+  if (!events.length)
+    throw new Error(`bhuvan: every route failed (${perOrigin.flatMap((r) => r.failed)[0] ?? 'unknown'})`);
   return events;
 }
 

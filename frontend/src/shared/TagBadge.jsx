@@ -18,10 +18,18 @@ export default function TagBadge({ tag, className }) {
       className={className}
       title={tag}
       style={{
-        display: 'inline-flex', alignItems: 'center', gap: 4,
-        padding: '2px 8px', borderRadius: 999,
-        fontSize: 10, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
-        background: style.background, color: style.color, border: style.border || 'none',
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        padding: '2px 8px',
+        borderRadius: 999,
+        fontSize: 10,
+        fontWeight: 700,
+        letterSpacing: '.06em',
+        textTransform: 'uppercase',
+        background: style.background,
+        color: style.color,
+        border: style.border || 'none',
       }}
     >
       {style.label}

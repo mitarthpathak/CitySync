@@ -22,13 +22,22 @@ export function useEventDeck({ events, active, focus, onFlyTo }) {
     if (card) track.scrollTo({ left: card.offsetLeft - (track.clientWidth - card.clientWidth) / 2, behavior: 'smooth' })
   }
 
-  const { current, index, touring, visit, stop, toggle } = useTour({ events, active, focus, onFlyTo, onMoved: scrollTo })
+  const { current, index, touring, visit, stop, toggle } = useTour({
+    events,
+    active,
+    focus,
+    onFlyTo,
+    onMoved: scrollTo,
+  })
 
   // Settled on another card. Only scrolling by the visitor counts. When the list changes, the browser shifts the
   // row by itself to keep its place, and that must not carry the globe away from what someone is looking at.
   const settleTimer = useRef(0)
   const hand = useRef({ down: false, at: -Infinity, swiping: false })
-  const touched = (down) => { hand.current.down = down; hand.current.at = performance.now() }
+  const touched = (down) => {
+    hand.current.down = down
+    hand.current.at = performance.now()
+  }
   const onScroll = () => {
     if (hand.current.down || performance.now() - hand.current.at < INPUT_MS) hand.current.swiping = true
     clearTimeout(settleTimer.current)
@@ -38,27 +47,54 @@ export function useEventDeck({ events, active, focus, onFlyTo }) {
       hand.current.swiping = false
       const middle = track.scrollLeft + track.clientWidth / 2
       const cards = [...track.children]
-      const nearest = cards.reduce((best, card, i) => (Math.abs(card.offsetLeft + card.clientWidth / 2 - middle) < Math.abs(cards[best].offsetLeft + cards[best].clientWidth / 2 - middle) ? i : best), 0)
+      const nearest = cards.reduce(
+        (best, card, i) =>
+          Math.abs(card.offsetLeft + card.clientWidth / 2 - middle) <
+          Math.abs(cards[best].offsetLeft + cards[best].clientWidth / 2 - middle)
+            ? i
+            : best,
+        0,
+      )
       const event = events[nearest]
-      if (event && event.id !== current?.id) { tick(); visit(event) }
+      if (event && event.id !== current?.id) {
+        tick()
+        visit(event)
+      }
     }, 110)
   }
   useEffect(() => () => clearTimeout(settleTimer.current), [])
 
   const button = (
-    <button type="button" className="mb-tour" data-on={touring} onPointerDown={(e) => e.stopPropagation()} onClick={toggle} disabled={events.length === 0}>
-      {touring ? <Pause /> : <Play />}{touring ? 'Pause' : 'World tour'}
+    <button
+      type="button"
+      className="mb-tour"
+      data-on={touring}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={toggle}
+      disabled={events.length === 0}
+    >
+      {touring ? <Pause /> : <Play />}
+      {touring ? 'Pause' : 'World tour'}
     </button>
   )
   const progress = events.length > 0 && (
     <div className="mb-deck-progress" aria-hidden="true">
-      {events.map((e, i) => <i key={e.id} data-state={i < index ? 'done' : i === index ? (touring ? 'run' : 'done') : undefined} style={{ '--stop': `${STOP_MS}ms` }} />)}
+      {events.map((e, i) => (
+        <i
+          key={e.id}
+          data-state={i < index ? 'done' : i === index ? (touring ? 'run' : 'done') : undefined}
+          style={{ '--stop': `${STOP_MS}ms` }}
+        />
+      ))}
     </div>
   )
   const row = {
     ref: trackRef,
     onScroll,
-    onTouchStart: () => { stop(); touched(true) },
+    onTouchStart: () => {
+      stop()
+      touched(true)
+    },
     onTouchEnd: () => touched(false),
     onTouchCancel: () => touched(false),
     onWheel: () => touched(false),
@@ -68,22 +104,44 @@ export function useEventDeck({ events, active, focus, onFlyTo }) {
 }
 
 export default function EventDeck({ deck, events, loading, onSelectEvent }) {
-  if (events.length === 0) return <p className="mb-deck-empty">{loading ? <Waiting>Listening to the world…</Waiting> : 'Nothing matches these filters right now.'}</p>
+  if (events.length === 0)
+    return (
+      <p className="mb-deck-empty">
+        {loading ? <Waiting>Listening to the world…</Waiting> : 'Nothing matches these filters right now.'}
+      </p>
+    )
   return (
     <div className="mb-deck" {...deck.row}>
       {events.map((e) => {
         const layer = LAYER_BY_ID[layerOf(e)]
         const badge = TAGS[tagOf(e)].badge
         return (
-          <button key={e.id} type="button" className="mb-event" style={{ '--sev': colorOf(e.severity) }} data-current={deck.current?.id === e.id} onClick={() => onSelectEvent(e)}>
+          <button
+            key={e.id}
+            type="button"
+            className="mb-event"
+            style={{ '--sev': colorOf(e.severity) }}
+            data-current={deck.current?.id === e.id}
+            onClick={() => onSelectEvent(e)}
+          >
             <span className="mb-event-top">
-              <span className="mb-event-icon"><layer.Icon /></span>
+              <span className="mb-event-icon">
+                <layer.Icon />
+              </span>
               <span>{layer.label}</span>
-              {badge && <b className="cp-feed-badge" data-tag={tagOf(e)}>{badge}</b>}
+              {badge && (
+                <b className="cp-feed-badge" data-tag={tagOf(e)}>
+                  {badge}
+                </b>
+              )}
               <time dateTime={e.timestamp}>{formatAgo(e.timestamp)}</time>
             </span>
             <strong>{headline(e)}</strong>
-            <span className="mb-event-foot"><i />{nameOf(e.severity)}<ChevronRight /></span>
+            <span className="mb-event-foot">
+              <i />
+              {nameOf(e.severity)}
+              <ChevronRight />
+            </span>
           </button>
         )
       })}

@@ -18,7 +18,9 @@ export function useSheetDrag(onClose, enabled = true) {
       dragListener: false,
       dragConstraints: { top: 0, bottom: 0 },
       dragElastic: { top: 0, bottom: 1 },
-      onDragEnd: (_, { offset, velocity }) => { if (offset.y > CLOSE_PX || velocity.y > CLOSE_VELOCITY) onClose() },
+      onDragEnd: (_, { offset, velocity }) => {
+        if (offset.y > CLOSE_PX || velocity.y > CLOSE_VELOCITY) onClose()
+      },
     },
   }
 }

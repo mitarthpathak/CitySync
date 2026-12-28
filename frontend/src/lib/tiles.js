@@ -40,11 +40,19 @@ export const keyOf = ({ level, x, y }) => `${level}/${x}/${y}`
 export function tileAt(lat, lng, level) {
   const n = 2 ** level
   const index = (part) => Math.min(n - 1, Math.max(0, Math.floor(part * n)))
-  return { level, x: index((((lng + 180) % 360) + 360) % 360 / 360), y: index((1 - Math.asinh(Math.tan(lat * RAD)) / Math.PI) / 2) }
+  return {
+    level,
+    x: index(((((lng + 180) % 360) + 360) % 360) / 360),
+    y: index((1 - Math.asinh(Math.tan(lat * RAD)) / Math.PI) / 2),
+  }
 }
 
 /** The tile `up` levels above, the one this tile is a part of. */
-export const ancestorOf = ({ level, x, y }, up = 1) => ({ level: level - up, x: Math.floor(x / 2 ** up), y: Math.floor(y / 2 ** up) })
+export const ancestorOf = ({ level, x, y }, up = 1) => ({
+  level: level - up,
+  x: Math.floor(x / 2 ** up),
+  y: Math.floor(y / 2 ** up),
+})
 
 export const childrenOf = ({ level, x, y }) => [
   { level: level + 1, x: 2 * x, y: 2 * y },
@@ -63,10 +71,12 @@ export const focalPx = (heightPx, fovDeg) => heightPx / (2 * Math.tan((fovDeg * 
 export const altitudeFor = (level, lat, stretch, focal) => (texelSize(level, lat) * focal) / stretch
 
 /** The first level whose pixels, straight below, cover no more than `sharpness` screen pixels. */
-export const levelFor = (altitude, lat, sharpness, focal) => Math.ceil(Math.log2((texelSize(0, lat) * focal) / (altitude * sharpness)))
+export const levelFor = (altitude, lat, sharpness, focal) =>
+  Math.ceil(Math.log2((texelSize(0, lat) * focal) / (altitude * sharpness)))
 
 /** A very large window would need hundreds of tiles: past `most`, let each one cover a bit more of it. */
-export const sharpnessFor = (widthPx, heightPx, wanted, most) => Math.max(wanted, (2 * Math.sqrt((widthPx * heightPx) / most)) / TILE_PX)
+export const sharpnessFor = (widthPx, heightPx, wanted, most) =>
+  Math.max(wanted, (2 * Math.sqrt((widthPx * heightPx) / most)) / TILE_PX)
 
 // Where a tile is and how far it reaches from its middle: the same answer every frame, so remembered.
 const shapes = new Map()

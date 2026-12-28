@@ -38,7 +38,8 @@ function weatherSlowdown(current, road) {
     const level = mm >= 7.6 || (mm >= 2.5 && floodProne(road)) ? 'heavy' : mm >= 2.5 ? 'moderate' : 'light';
     return { pct: H.rainSlowdownPct[level], why: `rain (-${H.rainSlowdownPct[level]}% speed)` };
   }
-  if ([45, 48].includes(current.weatherCode)) return { pct: H.fogSlowdownPct, why: `fog (-${H.fogSlowdownPct}% speed)` };
+  if ([45, 48].includes(current.weatherCode))
+    return { pct: H.fogSlowdownPct, why: `fog (-${H.fogSlowdownPct}% speed)` };
   return { pct: 0, why: null };
 }
 
@@ -61,7 +62,10 @@ function estimateTraffic(nowMs, current = null) {
       type: 'traffic',
       layer: 'traffic',
       tag: 'ESTIMATED',
-      title: level === 'free-flowing' ? `${road.name}: probably free-flowing (estimate)` : `${road.name}: ${level} traffic likely, ${low}–${high}% slower (estimate)`,
+      title:
+        level === 'free-flowing'
+          ? `${road.name}: probably free-flowing (estimate)`
+          : `${road.name}: ${level} traffic likely, ${low}–${high}% slower (estimate)`,
       lat: road.lat,
       lng: road.lng,
       timestamp: slot,
@@ -73,7 +77,11 @@ function estimateTraffic(nowMs, current = null) {
         level,
         congestionPct: to5(slower),
         range: `${low}–${high}% slower than an empty road`,
-        based_on: ['published rush-hour levels for Jaipur (TomTom Traffic Index 2025)', `time of day, ${DAY_WORD[day]}`, weather.why ?? (current ? 'dry weather' : 'weather unknown')],
+        based_on: [
+          'published rush-hour levels for Jaipur (TomTom Traffic Index 2025)',
+          `time of day, ${DAY_WORD[day]}`,
+          weather.why ?? (current ? 'dry weather' : 'weather unknown'),
+        ],
         note: 'An estimate for an ordinary hour like this one, not a measurement. Accidents, processions and closures are not in it.',
       },
     });

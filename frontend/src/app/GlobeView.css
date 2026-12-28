@@ -27,9 +27,16 @@
   --gv-red: #f0557f;
 }
 
-.gv-root canvas { display: block; outline: none; }
-.gv-root .scene-container { cursor: grab; }
-.gv-root .scene-container:active { cursor: grabbing; }
+.gv-root canvas {
+  display: block;
+  outline: none;
+}
+.gv-root .scene-container {
+  cursor: grab;
+}
+.gv-root .scene-container:active {
+  cursor: grabbing;
+}
 
 /* ---- Normal / Satellite toggle ------------------------------------------- */
 .gv-toggle {
@@ -55,16 +62,32 @@
   border-radius: 4px;
   background: transparent;
   color: var(--gv-muted);
-  font: 700 10px/1 Arial, Helvetica, sans-serif;
+  font:
+    700 10px/1 Arial,
+    Helvetica,
+    sans-serif;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background 0.2s, color 0.2s;
+  transition:
+    background 0.2s,
+    color 0.2s;
 }
-.gv-toggle button:hover:not(.is-active) { color: var(--gv-fg); }
-.gv-toggle button.is-active { background: var(--gv-fg); color: var(--gv-card); }
-.gv-toggle button:focus-visible { outline: 2px solid var(--gv-green); outline-offset: 1px; }
-.gv-toggle svg { width: 13px; height: 13px; }
+.gv-toggle button:hover:not(.is-active) {
+  color: var(--gv-fg);
+}
+.gv-toggle button.is-active {
+  background: var(--gv-fg);
+  color: var(--gv-card);
+}
+.gv-toggle button:focus-visible {
+  outline: 2px solid var(--gv-green);
+  outline-offset: 1px;
+}
+.gv-toggle svg {
+  width: 13px;
+  height: 13px;
+}
 
 /* ---- zoom buttons ---------------------------------------------------------- */
 .gv-zoom {
@@ -92,11 +115,21 @@
   background: transparent;
   color: var(--gv-muted);
   cursor: pointer;
-  transition: background 0.2s, color 0.2s;
+  transition:
+    background 0.2s,
+    color 0.2s;
 }
-.gv-zoom button:hover { color: var(--gv-fg); }
-.gv-zoom button:focus-visible { outline: 2px solid var(--gv-green); outline-offset: 1px; }
-.gv-zoom svg { width: 15px; height: 15px; }
+.gv-zoom button:hover {
+  color: var(--gv-fg);
+}
+.gv-zoom button:focus-visible {
+  outline: 2px solid var(--gv-green);
+  outline-offset: 1px;
+}
+.gv-zoom svg {
+  width: 15px;
+  height: 15px;
+}
 
 /* ---- status pill ------------------------------------------------------------ */
 .gv-status {
@@ -118,12 +151,31 @@
   color: var(--gv-muted);
   pointer-events: none;
 }
-.gv-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--gv-muted); }
-.gv-status[data-status='live'] i { background: var(--gv-green); }
-.gv-status[data-status='offline'] i { background: var(--gv-red); }
+.gv-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gv-muted);
+}
+.gv-status[data-status='live'] i {
+  background: var(--gv-green);
+}
+.gv-status[data-status='offline'] i {
+  background: var(--gv-red);
+}
 
 /* ---- live camera position ---- */
-.gv-coords { position: absolute; top: 20px; left: 16px; z-index: 2; font-size: 10px; letter-spacing: 0.1em; color: var(--gv-muted); font-variant-numeric: tabular-nums; pointer-events: none; }
+.gv-coords {
+  position: absolute;
+  top: 20px;
+  left: 16px;
+  z-index: 2;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--gv-muted);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
 
 /* ---- hover tooltip (globe.gl renders it as HTML inside the root) --------------- */
 .gv-root .float-tooltip-kap {
@@ -133,13 +185,33 @@
   border-radius: 6px;
   background: var(--gv-card);
   color: var(--gv-fg);
-  font: 11px/1.35 Arial, Helvetica, sans-serif;
+  font:
+    11px/1.35 Arial,
+    Helvetica,
+    sans-serif;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
 }
-.gv-tip { padding: 8px 10px; }
-.gv-tip-title { font-weight: 700; font-size: 12px; letter-spacing: -0.01em; }
-.gv-tip-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; color: var(--gv-muted); }
-.gv-tip-dot { width: 7px; height: 7px; border-radius: 50%; }
+.gv-tip {
+  padding: 8px 10px;
+}
+.gv-tip-title {
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: -0.01em;
+}
+.gv-tip-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
+  color: var(--gv-muted);
+}
+.gv-tip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
 .gv-tip-tag {
   padding: 1px 5px;
   border: 1px solid var(--gv-line);
@@ -150,10 +222,22 @@
   letter-spacing: 0.1em;
 }
 
-.gv-tip-tag[data-tag='MEDIA_REPORTED'] { color: #2762c9; border-color: #2762c9; }
-.gv-tip-tag[data-tag='SIMULATED'] { color: #c77812; border-color: #c77812; }
-.gv-root[data-theme='dark'] .gv-tip-tag[data-tag='MEDIA_REPORTED'] { color: #6a9bff; border-color: #6a9bff; }
-.gv-root[data-theme='dark'] .gv-tip-tag[data-tag='SIMULATED'] { color: #e7982f; border-color: #e7982f; }
+.gv-tip-tag[data-tag='MEDIA_REPORTED'] {
+  color: #2762c9;
+  border-color: #2762c9;
+}
+.gv-tip-tag[data-tag='SIMULATED'] {
+  color: #c77812;
+  border-color: #c77812;
+}
+.gv-root[data-theme='dark'] .gv-tip-tag[data-tag='MEDIA_REPORTED'] {
+  color: #6a9bff;
+  border-color: #6a9bff;
+}
+.gv-root[data-theme='dark'] .gv-tip-tag[data-tag='SIMULATED'] {
+  color: #e7982f;
+  border-color: #e7982f;
+}
 
 /* ---- cluster count label (crowded area) -------------------------------------------- */
 .gv-cluster-count {
@@ -164,7 +248,10 @@
   background: color-mix(in srgb, var(--gv-card) 85%, transparent);
   border: 1px solid var(--gv-line);
   color: var(--gv-fg);
-  font: 700 10px/14px Arial, Helvetica, sans-serif;
+  font:
+    700 10px/14px Arial,
+    Helvetica,
+    sans-serif;
   text-align: center;
   pointer-events: none;
   transition: opacity 0.2s;
@@ -187,7 +274,12 @@
   color: var(--gv-muted);
   pointer-events: none;
 }
-.gv-tile-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; pointer-events: auto; }
+.gv-tile-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  pointer-events: auto;
+}
 
 /* ---- no WebGL --------------------------------------------------------------------- */
 .gv-unavailable {
@@ -202,6 +294,10 @@
 }
 
 @media (max-width: 820px) {
-  .gv-toggle button { padding: 0 8px; }
-  .gv-toggle button svg { display: none; }
+  .gv-toggle button {
+    padding: 0 8px;
+  }
+  .gv-toggle button svg {
+    display: none;
+  }
 }

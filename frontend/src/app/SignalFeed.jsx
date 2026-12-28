@@ -16,9 +16,16 @@ const isQuietSpot = (e) => e.severity === 1 && ['traffic', 'crowd', 'waterloggin
 export default function SignalFeed({ events, location, radiusKm, loading, onSelectEvent }) {
   const [expanded, setExpanded] = useState(false)
   const signals = useMemo(
-    () => events
-      .filter((e) => tagOf(e) !== 'REAL_STATIC' && !isQuietSpot(e))
-      .sort((a, b) => Number(a.isSimulated) - Number(b.isSimulated) || b.severity - a.severity || rank(a) - rank(b) || Date.parse(b.timestamp) - Date.parse(a.timestamp)),
+    () =>
+      events
+        .filter((e) => tagOf(e) !== 'REAL_STATIC' && !isQuietSpot(e))
+        .sort(
+          (a, b) =>
+            Number(a.isSimulated) - Number(b.isSimulated) ||
+            b.severity - a.severity ||
+            rank(a) - rank(b) ||
+            Date.parse(b.timestamp) - Date.parse(a.timestamp),
+        ),
     [events],
   )
   return (
@@ -36,7 +43,13 @@ export default function SignalFeed({ events, location, radiusKm, loading, onSele
         )}
       </header>
       {signals.length === 0 ? (
-        <p className="cp-panel-empty">{loading ? <Waiting>Loading signals…</Waiting> : `No recent signals within ${radiusKm} km of ${location.label}.`}</p>
+        <p className="cp-panel-empty">
+          {loading ? (
+            <Waiting>Loading signals…</Waiting>
+          ) : (
+            `No recent signals within ${radiusKm} km of ${location.label}.`
+          )}
+        </p>
       ) : (
         <ul className="cp-incident-list">
           {signals.slice(0, expanded ? MAX : SHORT).map((e) => {
@@ -47,7 +60,14 @@ export default function SignalFeed({ events, location, radiusKm, loading, onSele
                   <i className="cp-dot" style={{ background: colorOf(e.severity) }} />
                   <span>
                     <strong>{e.title}</strong>
-                    <small>{e.source}{badge && <b className="cp-feed-badge" data-tag={tagOf(e)}>{badge}</b>}</small>
+                    <small>
+                      {e.source}
+                      {badge && (
+                        <b className="cp-feed-badge" data-tag={tagOf(e)}>
+                          {badge}
+                        </b>
+                      )}
+                    </small>
                   </span>
                   <time dateTime={e.timestamp}>{formatAgo(e.timestamp)}</time>
                 </button>

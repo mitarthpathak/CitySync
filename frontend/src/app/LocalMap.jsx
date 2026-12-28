@@ -13,7 +13,7 @@ import { useTheme } from './useTheme.js'
 // layer on top. (CartoDB's anonymous basemaps started requiring a key partway through this
 // build — its tiles now render an "API KEY REQUIRED" watermark — so this project uses Esri's
 // keyless ArcGIS Online basemaps instead.) Esri only serves these up to native zoom 16.
-const ESRI_BASE = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas';
+const ESRI_BASE = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas'
 const ESRI_SERVICES = 'https://server.arcgisonline.com/ArcGIS/rest/services'
 const TILE_URL = {
   light: `${ESRI_BASE}/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
@@ -65,7 +65,11 @@ function clusterIcon(cluster) {
   const count = cluster.getChildCount()
   const tone = cluster.getAllChildMarkers().reduce((worst, marker) => {
     const className = marker.options.icon?.options?.className || ''
-    const markerTone = className.includes('cp-tone-crimson') ? 'crimson' : className.includes('cp-tone-amber') ? 'amber' : 'blue'
+    const markerTone = className.includes('cp-tone-crimson')
+      ? 'crimson'
+      : className.includes('cp-tone-amber')
+        ? 'amber'
+        : 'blue'
     return TONE_RANK[markerTone] > TONE_RANK[worst] ? markerTone : worst
   }, 'blue')
   const size = count >= 50 ? 46 : count >= 10 ? 38 : 30
@@ -88,17 +92,32 @@ function clusterIcon(cluster) {
  * Theme (light/dark tiles) is read from the shared theme context, same as GlobeView, so
  * both children stay in sync without the parent having to pass it down explicitly.
  */
-export default function LocalMap({ center, events = [], radiusKm, wards = null, showBusRoutes = false, layers = {}, loading = false, preview = false, onSelectEvent }) {
+export default function LocalMap({
+  center,
+  events = [],
+  radiusKm,
+  wards = null,
+  showBusRoutes = false,
+  layers = {},
+  loading = false,
+  preview = false,
+  onSelectEvent,
+}) {
   const { dark } = useTheme()
   const reduced = useReducedMotion()
   const theme = dark ? 'dark' : 'light'
 
   const mapRef = useRef(null)
   const [map, setMap] = useState(null) // react-leaflet creates the map one render after mount
-  const attachMap = useCallback((instance) => { mapRef.current = instance; setMap(instance) }, [])
+  const attachMap = useCallback((instance) => {
+    mapRef.current = instance
+    setMap(instance)
+  }, [])
   const firstRender = useRef(true)
   const onSelectRef = useRef(onSelectEvent) // Leaflet keeps the handlers it was given at mount
-  useEffect(() => { onSelectRef.current = onSelectEvent }, [onSelectEvent])
+  useEffect(() => {
+    onSelectRef.current = onSelectEvent
+  }, [onSelectEvent])
   const centerIcon = useMemo(() => pinIcon('blue', { halo: true }), [])
   const [busRoutes, setBusRoutes] = useState(null)
   const [satellite, setSatellite] = useState(false)
@@ -106,14 +125,19 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
   const showTransit = showBusRoutes && layers.transit !== false
   useEffect(() => {
     if (!showTransit || busRoutes) return
-    fetch(JCTSL_ROUTES_URL).then((r) => (r.ok ? r.json() : null)).then(setBusRoutes).catch(() => {})
+    fetch(JCTSL_ROUTES_URL)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setBusRoutes)
+      .catch(() => {})
   }, [showTransit, busRoutes])
   // Fullscreen toggle: expands the map card to cover the viewport. The container resize
   // happens mid-animation, so Leaflet's internal size cache goes stale until we nudge it
   // with invalidateSize() once the CSS animation (280ms) finishes.
   useEffect(() => {
     if (!isFullscreen) return
-    const onKeyDown = (e) => { if (e.key === 'Escape') setIsFullscreen(false) }
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setIsFullscreen(false)
+    }
     document.addEventListener('keydown', onKeyDown)
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -135,7 +159,9 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
   useEffect(() => {
     if (!map) return undefined
     const container = map.getContainer()
-    const takeOver = () => { autoFit.current = false }
+    const takeOver = () => {
+      autoFit.current = false
+    }
     container.addEventListener('pointerdown', takeOver)
     container.addEventListener('wheel', takeOver, { passive: true })
     const observer = new ResizeObserver(() => {
@@ -153,11 +179,14 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
   const still = preview && !isFullscreen
   useEffect(() => {
     if (!map) return
-    for (const handler of [map.dragging, map.touchZoom, map.doubleClickZoom, map.scrollWheelZoom]) handler?.[still ? 'disable' : 'enable']()
+    for (const handler of [map.dragging, map.touchZoom, map.doubleClickZoom, map.scrollWheelZoom])
+      handler?.[still ? 'disable' : 'enable']()
   }, [map, still])
 
   // Bhuvan access routes carry their road geometry as [lng, lat] line arrays in raw.
-  const accessRoutes = events.filter((e) => e.layer === 'access_routes' && layers.access_routes !== false && Array.isArray(e.raw?.route_geometry))
+  const accessRoutes = events.filter(
+    (e) => e.layer === 'access_routes' && layers.access_routes !== false && Array.isArray(e.raw?.route_geometry),
+  )
 
   // MapContainer's `center` prop only sets the *initial* view; recenter explicitly whenever
   // the selected location changes after that (skip the redundant call on first mount).
@@ -178,7 +207,9 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
   const wardStyle = (feature) => {
     const { impact, exposure } = feature.properties
     return {
-      color: dark ? '#92b5ff' : '#245bb9', weight: 0.7, opacity: 0.55,
+      color: dark ? '#92b5ff' : '#245bb9',
+      weight: 0.7,
+      opacity: 0.55,
       fillColor: impact >= 50 ? '#d34848' : impact >= 20 ? '#d69b30' : '#3f80d8',
       fillOpacity: 0.08 + Math.max(impact, exposure * 0.4) / 500,
     }
@@ -214,7 +245,10 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
     layer.on({ click: () => openWard(p, layer) })
   }
   // GeoJSON only reads its data on mount: a new key redraws it when a score really changed.
-  const wardsKey = useMemo(() => (wards ? wards.features.map((f) => `${f.properties.impact}.${f.properties.population}`).join() : ''), [wards])
+  const wardsKey = useMemo(
+    () => (wards ? wards.features.map((f) => `${f.properties.impact}.${f.properties.population}`).join() : ''),
+    [wards],
+  )
 
   return (
     <div className={`cp-map${isFullscreen ? ' cp-map--fullscreen' : ''}`}>
@@ -240,18 +274,28 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
         <Circle
           center={[center.lat, center.lng]}
           radius={radiusKm * 1000}
-          pathOptions={{ color: ZONE_COLOR[theme], weight: 1, opacity: 0.35, fillColor: ZONE_COLOR[theme], fillOpacity: 0.06 }}
+          pathOptions={{
+            color: ZONE_COLOR[theme],
+            weight: 1,
+            opacity: 0.35,
+            fillColor: ZONE_COLOR[theme],
+            fillOpacity: 0.06,
+          }}
         />
 
         <Marker position={[center.lat, center.lng]} icon={centerIcon} />
 
-        {layers.wards !== false && wards && <GeoJSON key={wardsKey} data={wards} style={wardStyle} onEachFeature={onEachWard} />}
+        {layers.wards !== false && wards && (
+          <GeoJSON key={wardsKey} data={wards} style={wardStyle} onEachFeature={onEachWard} />
+        )}
 
         {showTransit && busRoutes && (
           <GeoJSON
             data={busRoutes}
             style={{ color: TRANSIT_COLOR[theme], weight: 1.5, opacity: 0.55 }}
-            onEachFeature={(feature, layer) => layer.bindTooltip(`JCTSL bus route ${feature.properties.route}`, { sticky: true })}
+            onEachFeature={(feature, layer) =>
+              layer.bindTooltip(`JCTSL bus route ${feature.properties.route}`, { sticky: true })
+            }
           />
         )}
 
@@ -266,21 +310,30 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
           </Polyline>
         ))}
 
-        <MarkerClusterGroup iconCreateFunction={clusterIcon} showCoverageOnHover={false} spiderfyOnMaxZoom maxClusterRadius={50}>
-          {events.filter((event) => layers[layerOf(event)] !== false && (layers.simulated !== false || !event.isSimulated)).map((event) => (
-            <Marker
-              key={event.id}
-              position={[event.lat, event.lng]}
-              icon={pinIcon(toneOf(event.severity), { dashed: event.tag === 'ESTIMATED' })}
-              title={event.title}
-              alt={event.title}
-              eventHandlers={{ click: () => onSelectEvent?.(event) }}
-            />
-          ))}
+        <MarkerClusterGroup
+          iconCreateFunction={clusterIcon}
+          showCoverageOnHover={false}
+          spiderfyOnMaxZoom
+          maxClusterRadius={50}
+        >
+          {events
+            .filter((event) => layers[layerOf(event)] !== false && (layers.simulated !== false || !event.isSimulated))
+            .map((event) => (
+              <Marker
+                key={event.id}
+                position={[event.lat, event.lng]}
+                icon={pinIcon(toneOf(event.severity), { dashed: event.tag === 'ESTIMATED' })}
+                title={event.title}
+                alt={event.title}
+                eventHandlers={{ click: () => onSelectEvent?.(event) }}
+              />
+            ))}
         </MarkerClusterGroup>
       </MapContainer>
 
-      {layers.wards !== false && wards && <p className="cp-ward-attribution">OpenCity.in — Jaipur Municipal Corporation Wards Map</p>}
+      {layers.wards !== false && wards && (
+        <p className="cp-ward-attribution">OpenCity.in — Jaipur Municipal Corporation Wards Map</p>
+      )}
 
       {!loading && events.length === 0 && (
         <p className="cp-map-empty">No active signals within {radiusKm} km of this location.</p>
@@ -288,7 +341,10 @@ export default function LocalMap({ center, events = [], radiusKm, wards = null, 
 
       {still && (
         <button type="button" className="cp-map-open" onClick={() => setIsFullscreen(true)}>
-          <span><Maximize2 />Explore map</span>
+          <span>
+            <Maximize2 />
+            Explore map
+          </span>
         </button>
       )}
 

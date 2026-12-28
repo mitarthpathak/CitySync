@@ -19,7 +19,14 @@ function codeOf({ condition, icon, precipitation, cloud_cover: clouds }) {
   if (condition === 'rain') return precipitation >= 7.6 ? 65 : precipitation >= 2.5 ? 63 : 61;
   const falling = { thunderstorm: 95, hail: 96, sleet: 66, snow: 71, fog: 45 }[condition];
   if (falling) return falling;
-  const sky = { 'clear-day': 0, 'clear-night': 0, 'partly-cloudy-day': 2, 'partly-cloudy-night': 2, cloudy: 3, fog: 45 }[icon];
+  const sky = {
+    'clear-day': 0,
+    'clear-night': 0,
+    'partly-cloudy-day': 2,
+    'partly-cloudy-night': 2,
+    cloudy: 3,
+    fog: 45,
+  }[icon];
   if (sky !== undefined) return sky;
   return Number.isFinite(clouds) ? (clouds >= 85 ? 3 : clouds >= 30 ? 2 : 0) : null; // icon "wind" hides the sky
 }
@@ -28,7 +35,9 @@ function parseHours(data) {
   if (!Array.isArray(data?.weather) || !data.weather.length) throw new Error('unexpected payload: no hours');
   return data.weather.map((w) => {
     const weatherCode = codeOf(w);
-    const humidity = num(w.relative_humidity) ?? (Number.isFinite(w.temperature) && Number.isFinite(w.dew_point) ? humidityPct(w.temperature, w.dew_point) : null);
+    const humidity =
+      num(w.relative_humidity) ??
+      (Number.isFinite(w.temperature) && Number.isFinite(w.dew_point) ? humidityPct(w.temperature, w.dew_point) : null);
     return {
       at: new Date(w.timestamp).toISOString(),
       tempC: num(w.temperature),
@@ -47,7 +56,12 @@ function parseHours(data) {
 /** Hourly rows for the nearest forecast place (within 50 km; throws when there is none). */
 async function fetchHours(lat, lng, fromMs, toMs) {
   const iso = (ms) => encodeURIComponent(new Date(ms).toISOString());
-  return parseHours(await fetchJson(`${API}?lat=${lat}&lon=${lng}&date=${iso(fromMs)}&last_date=${iso(toMs)}`, { timeoutMs: 12000, userAgent: USER_AGENT }));
+  return parseHours(
+    await fetchJson(`${API}?lat=${lat}&lon=${lng}&date=${iso(fromMs)}&last_date=${iso(toMs)}`, {
+      timeoutMs: 12000,
+      userAgent: USER_AGENT,
+    }),
+  );
 }
 
 module.exports = { fetchHours, parseHours };

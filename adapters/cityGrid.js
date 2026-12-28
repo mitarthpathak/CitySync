@@ -29,7 +29,12 @@ const AQ_URL =
   `?latitude=${LATS}&longitude=${LNGS}` +
   '&current=us_aqi,pm2_5&timezone=auto';
 
-const slug = (name) => name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const slug = (name) =>
+  name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-');
 
 /** Open-Meteo returns a bare object for one location, an array for several. */
 function asList(data) {
@@ -64,7 +69,15 @@ async function fetchAirportWeather() {
       severity: Math.max(describeWeatherCode(r.weatherCode).severity, severityFromTemperature(r.tempC)),
       source: r.name,
       sourceUrl: `https://aviationweather.gov/data/metar/?id=${city.icao}`,
-      raw: { city: city.name, country: city.country, weather_code: r.weatherCode, temperature_c: r.tempC, today_max_c: null, wind_speed_kmh: r.windKmh, measured_at: `${r.name} (METAR ${city.icao})` },
+      raw: {
+        city: city.name,
+        country: city.country,
+        weather_code: r.weatherCode,
+        temperature_c: r.tempC,
+        today_max_c: null,
+        wind_speed_kmh: r.windKmh,
+        measured_at: `${r.name} (METAR ${city.icao})`,
+      },
     });
   });
 }
@@ -185,7 +198,9 @@ async function fetchBackupCityAir() {
   const read = (city) => fetchBackupAirNow(city.lat, city.lng);
   const [first, ...rest] = CITIES;
   const air = [await read(first), ...(await mapLimit(rest, 4, read))]; // when the first fails, don't ask for the others
-  return CITIES.map((city, i) => air[i] && cityAirEvent(city, { ...air[i], source: SILAM, sourceUrl: SILAM_URL })).filter(Boolean);
+  return CITIES.map(
+    (city, i) => air[i] && cityAirEvent(city, { ...air[i], source: SILAM, sourceUrl: SILAM_URL }),
+  ).filter(Boolean);
 }
 
 /** One Open-Meteo Air Quality request -> one air_quality event per city. */
@@ -199,13 +214,15 @@ async function fetchModelAir() {
     // Open-Meteo returns null us_aqi where the model has no value; skip, never invent one.
     if (!current || typeof current.us_aqi !== 'number') return;
     try {
-      events.push(cityAirEvent(city, {
-        at: openMeteoTimeToIso(current.time, data.utc_offset_seconds),
-        aqi: current.us_aqi,
-        pm25: current.pm2_5 ?? null,
-        source: 'Open-Meteo AQ',
-        sourceUrl: `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${city.lat}&longitude=${city.lng}&current=us_aqi,pm2_5,pm10&timezone=auto`,
-      }));
+      events.push(
+        cityAirEvent(city, {
+          at: openMeteoTimeToIso(current.time, data.utc_offset_seconds),
+          aqi: current.us_aqi,
+          pm25: current.pm2_5 ?? null,
+          source: 'Open-Meteo AQ',
+          sourceUrl: `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${city.lat}&longitude=${city.lng}&current=us_aqi,pm2_5,pm10&timezone=auto`,
+        }),
+      );
     } catch {
       /* skip */
     }

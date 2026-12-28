@@ -26,7 +26,8 @@ const running = new Set() // the ones somebody is looking at
 const isHidden = () => typeof document !== 'undefined' && document.hidden
 
 /** Doubles with every failure; the random part keeps many visitors from coming back at the same instant. */
-export const retryDelay = (failures, first, max) => Math.min(max, first * 2 ** (failures - 1)) * (0.75 + Math.random() / 2)
+export const retryDelay = (failures, first, max) =>
+  Math.min(max, first * 2 ** (failures - 1)) * (0.75 + Math.random() / 2)
 
 // ---- push channel -----------------------------------------------------------
 // The server says "hello" on connecting, "update" when data changed, and "ping" every heartbeatMs.
@@ -56,7 +57,13 @@ function openStream() {
     if (stream !== source) return
     closeStream()
     streamFailures += 1
-    streamTimer = setTimeout(() => { streamTimer = null; syncStream() }, retryDelay(streamFailures, STREAM_RETRY_MS, MAX_STREAM_RETRY_MS))
+    streamTimer = setTimeout(
+      () => {
+        streamTimer = null
+        syncStream()
+      },
+      retryDelay(streamFailures, STREAM_RETRY_MS, MAX_STREAM_RETRY_MS),
+    )
   }
   const heard = (event) => {
     if (stream !== source) return
@@ -179,7 +186,10 @@ export class Resource {
     this.cancel()
     if (isHidden() && this.state.data) return // visibilitychange nudges us back to life
     // Never cut a request off to send the same one again: on a slow line it would never get through.
-    if (this.request) { this.askAgain = true; return }
+    if (this.request) {
+      this.askAgain = true
+      return
+    }
     const { parse = (x) => x, retryWhile, retryMs = FIRST_RETRY_MS } = this.options
     const request = new AbortController()
     this.request = request
@@ -211,7 +221,8 @@ export class Resource {
     if (err.status < 500) connection.answered() // a refusal is an answer too
     const refused = err.status >= 400 && err.status < 500 && ![408, 429].includes(err.status) // asking again won't help
     // The last good data stays; the error is only shown once it has lasted.
-    if (refused || Date.now() - this.failingSince >= PATIENCE_MS) this.set({ loading: false, error: err.message || 'request failed' })
+    if (refused || Date.now() - this.failingSince >= PATIENCE_MS)
+      this.set({ loading: false, error: err.message || 'request failed' })
     if (err.retryAfterMs) this.notBefore = Date.now() + err.retryAfterMs
     this.schedule(retryDelay(this.failures, FIRST_RETRY_MS, Math.min(MAX_RETRY_MS, this.options.pollMs)))
   }

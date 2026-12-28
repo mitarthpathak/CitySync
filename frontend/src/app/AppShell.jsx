@@ -13,13 +13,14 @@ import MobileShell from '../mobile/MobileShell.jsx'
 import { useMyLocation } from './useMyLocation.js'
 
 /** A named point for the Local view, from whatever an event knows about where it is. */
-const locationOfEvent = (e) => toLocation({
-  lat: e.lat,
-  lng: e.lng,
-  label: e.raw?.city ?? e.raw?.state ?? e.raw?.place ?? e.title.replace(/^[^:]{3,24}: /, ''),
-  admin: e.raw?.state,
-  region: [e.raw?.state, e.raw?.country].filter(Boolean).join(', '),
-})
+const locationOfEvent = (e) =>
+  toLocation({
+    lat: e.lat,
+    lng: e.lng,
+    label: e.raw?.city ?? e.raw?.state ?? e.raw?.place ?? e.title.replace(/^[^:]{3,24}: /, ''),
+    admin: e.raw?.state,
+    region: [e.raw?.state, e.raw?.country].filter(Boolean).join(', '),
+  })
 
 /**
  * Everything the app knows, whatever the screen: which view, which place, the open event, search.
@@ -46,23 +47,32 @@ export default function AppShell() {
   const openSearch = useCallback(() => setSearching(true), [])
   const closeSearch = useCallback(() => setSearching(false), [])
   const showGlobal = useCallback(() => navigate('/app'), [navigate])
-  const openLocal = useCallback((event) => {
-    setSelectedEvent(null)
-    setLocation(locationOfEvent(event))
-    window.scrollTo({ top: 0, behavior: 'instant' })
-  }, [setLocation])
+  const openLocal = useCallback(
+    (event) => {
+      setSelectedEvent(null)
+      setLocation(locationOfEvent(event))
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    },
+    [setLocation],
+  )
   const myLocation = useMyLocation(setLocation)
   /** Turn the globe to an event without opening it. */
   const flyTo = useCallback((event) => setFocus({ event, at: Date.now() }), [])
   /** Open an event's details and fly the globe to it. */
-  const focusEvent = useCallback((event) => {
-    flyTo(event)
-    setSelectedEvent(event)
-  }, [flyTo])
-  const openEventOnGlobe = useCallback((event) => {
-    showGlobal()
-    focusEvent(event)
-  }, [showGlobal, focusEvent])
+  const focusEvent = useCallback(
+    (event) => {
+      flyTo(event)
+      setSelectedEvent(event)
+    },
+    [flyTo],
+  )
+  const openEventOnGlobe = useCallback(
+    (event) => {
+      showGlobal()
+      focusEvent(event)
+    },
+    [showGlobal, focusEvent],
+  )
 
   // The app has its own palette; scope it to <body> while this screen is mounted.
   useEffect(() => {
@@ -73,24 +83,47 @@ export default function AppShell() {
   useEffect(() => {
     const previousTitle = document.title
     document.title = title
-    return () => { document.title = previousTitle }
+    return () => {
+      document.title = previousTitle
+    }
   }, [title])
 
   const overlays = (
     <>
       <EventPanel event={selectedEvent} onClose={closeEvent} onOpenLocal={view === 'global' ? openLocal : undefined} />
       <DataSourcesPanel open={showSources} onClose={closeSources} />
-      <CommandPalette open={searching} onOpen={openSearch} onClose={closeSearch} events={globalFeed.events} onPlace={setLocation} onEvent={openEventOnGlobe} onGlobal={showGlobal} onSources={openSources} onToggleTheme={toggleTheme} onLocate={myLocation.locate} />
+      <CommandPalette
+        open={searching}
+        onOpen={openSearch}
+        onClose={closeSearch}
+        events={globalFeed.events}
+        onPlace={setLocation}
+        onEvent={openEventOnGlobe}
+        onGlobal={showGlobal}
+        onSources={openSources}
+        onToggleTheme={toggleTheme}
+        onLocate={myLocation.locate}
+      />
     </>
   )
 
   const Shell = mobile ? MobileShell : DesktopShell
   return (
     <Shell
-      view={view} feed={globalFeed} focus={focus} location={location} radiusKm={radiusKm} myLocation={myLocation}
+      view={view}
+      feed={globalFeed}
+      focus={focus}
+      location={location}
+      radiusKm={radiusKm}
+      myLocation={myLocation}
       dialogOpen={Boolean(selectedEvent) || showSources || searching}
-      onLocationChange={setLocation} onRadiusChange={setRadiusKm} onFlyTo={flyTo} onFocusEvent={focusEvent}
-      onSelectEvent={setSelectedEvent} onOpenSearch={openSearch} onOpenSources={openSources}
+      onLocationChange={setLocation}
+      onRadiusChange={setRadiusKm}
+      onFlyTo={flyTo}
+      onFocusEvent={focusEvent}
+      onSelectEvent={setSelectedEvent}
+      onOpenSearch={openSearch}
+      onOpenSources={openSources}
     >
       {overlays}
     </Shell>

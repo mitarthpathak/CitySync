@@ -16,9 +16,15 @@ export function GlobeView({ onOpenLocal }) {
     let cancelled = false
     fetch(`${API_BASE}/api/globe`)
       .then((res) => res.json())
-      .then((body) => { if (!cancelled) setEnvelope(body) })
-      .catch((err) => { if (!cancelled) setError(err.message) })
-    return () => { cancelled = true }
+      .then((body) => {
+        if (!cancelled) setEnvelope(body)
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   if (error) return <p>Couldn&apos;t reach /api/globe: {error}</p>
@@ -26,7 +32,10 @@ export function GlobeView({ onOpenLocal }) {
 
   return (
     <div>
-      <p><TagBadge tag={envelope.tag} /> {envelope.source} · confidence {envelope.confidence} {envelope.stale ? '· stale' : ''}</p>
+      <p>
+        <TagBadge tag={envelope.tag} /> {envelope.source} · confidence {envelope.confidence}{' '}
+        {envelope.stale ? '· stale' : ''}
+      </p>
       <pre>{JSON.stringify(envelope.data, null, 2)}</pre>
       {onOpenLocal && <button onClick={onOpenLocal}>Open local</button>}
     </div>

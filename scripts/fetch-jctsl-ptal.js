@@ -31,14 +31,27 @@ function parseCsv(text) {
   for (let i = 0; i < text.length; i += 1) {
     const c = text[i];
     if (quoted) {
-      if (c === '"' && text[i + 1] === '"') { field += '"'; i += 1; } else if (c === '"') quoted = false; else field += c;
+      if (c === '"' && text[i + 1] === '"') {
+        field += '"';
+        i += 1;
+      } else if (c === '"') quoted = false;
+      else field += c;
     } else if (c === '"') quoted = true;
-    else if (c === ',') { row.push(field); field = ''; } else if (c === '\n' || c === '\r') {
+    else if (c === ',') {
+      row.push(field);
+      field = '';
+    } else if (c === '\n' || c === '\r') {
       if (c === '\r' && text[i + 1] === '\n') i += 1;
-      row.push(field); rows.push(row); row = []; field = '';
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
     } else field += c;
   }
-  if (field || row.length) { row.push(field); rows.push(row); }
+  if (field || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
   const [header, ...body] = rows.filter((r) => r.length > 1);
   return body.map((r) => Object.fromEntries(header.map((h, i) => [h, r[i] ?? ''])));
 }
@@ -54,25 +67,36 @@ function utmToLngLat(easting, northing, zone = 43) {
   const m = northing / k0;
   const mu = m / (a * (1 - e2 / 4 - (3 * e2 ** 2) / 64 - (5 * e2 ** 3) / 256));
   const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
-  const phi1 = mu + ((3 * e1) / 2 - (27 * e1 ** 3) / 32) * Math.sin(2 * mu)
-    + ((21 * e1 ** 2) / 16 - (55 * e1 ** 4) / 32) * Math.sin(4 * mu)
-    + ((151 * e1 ** 3) / 96) * Math.sin(6 * mu);
+  const phi1 =
+    mu +
+    ((3 * e1) / 2 - (27 * e1 ** 3) / 32) * Math.sin(2 * mu) +
+    ((21 * e1 ** 2) / 16 - (55 * e1 ** 4) / 32) * Math.sin(4 * mu) +
+    ((151 * e1 ** 3) / 96) * Math.sin(6 * mu);
   const n1 = a / Math.sqrt(1 - e2 * Math.sin(phi1) ** 2);
   const t1 = Math.tan(phi1) ** 2;
   const c1 = ep2 * Math.cos(phi1) ** 2;
   const r1 = (a * (1 - e2)) / (1 - e2 * Math.sin(phi1) ** 2) ** 1.5;
   const d = x / (n1 * k0);
-  const lat = phi1 - ((n1 * Math.tan(phi1)) / r1) * (d ** 2 / 2
-    - ((5 + 3 * t1 + 10 * c1 - 4 * c1 ** 2 - 9 * ep2) * d ** 4) / 24
-    + ((61 + 90 * t1 + 298 * c1 + 45 * t1 ** 2 - 252 * ep2 - 3 * c1 ** 2) * d ** 6) / 720);
-  const lng = (d - ((1 + 2 * t1 + c1) * d ** 3) / 6
-    + ((5 - 2 * c1 + 28 * t1 - 3 * c1 ** 2 + 8 * ep2 + 24 * t1 ** 2) * d ** 5) / 120) / Math.cos(phi1);
+  const lat =
+    phi1 -
+    ((n1 * Math.tan(phi1)) / r1) *
+      (d ** 2 / 2 -
+        ((5 + 3 * t1 + 10 * c1 - 4 * c1 ** 2 - 9 * ep2) * d ** 4) / 24 +
+        ((61 + 90 * t1 + 298 * c1 + 45 * t1 ** 2 - 252 * ep2 - 3 * c1 ** 2) * d ** 6) / 720);
+  const lng =
+    (d -
+      ((1 + 2 * t1 + c1) * d ** 3) / 6 +
+      ((5 - 2 * c1 + 28 * t1 - 3 * c1 ** 2 + 8 * ep2 + 24 * t1 ** 2) * d ** 5) / 120) /
+    Math.cos(phi1);
   const lng0 = (zone - 1) * 6 - 180 + 3;
   return [Number((lng0 + (lng * 180) / Math.PI).toFixed(5)), Number(((lat * 180) / Math.PI).toFixed(5))];
 }
 
 const num = (v) => (v === '' || v == null ? null : Number(v));
-const pointOf = (wkt) => { const m = /POINT \(([-\d.]+) ([-\d.]+)\)/.exec(wkt); return m ? { lng: Number(m[1]), lat: Number(m[2]) } : null; };
+const pointOf = (wkt) => {
+  const m = /POINT \(([-\d.]+) ([-\d.]+)\)/.exec(wkt);
+  return m ? { lng: Number(m[1]), lat: Number(m[2]) } : null;
+};
 
 async function importPtal() {
   const rows = parseCsv(await get(`${RAW}/data/ai/ai_jctsl_cat.csv`));
@@ -91,7 +115,12 @@ async function importPtal() {
       metro_ptal: num(r.metro_ptal),
       pop_density_per_sq_km: num(r.population_density ?? r.pop_density_per_sq_km),
       nearest_stop: r.sap_name || null,
-      routes: r.routes ? r.routes.split(',').map((s) => s.trim()).filter(Boolean) : [],
+      routes: r.routes
+        ? r.routes
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [],
       walking_distance_m: num(r.walking_distance),
       ward_id: ward?.properties.ward_id ?? null,
       ward_name: ward?.properties.ward_name ?? null,
@@ -115,14 +144,17 @@ async function importPtal() {
     lng: Number((cs.reduce((a, c) => a + c.lng, 0) / cs.length).toFixed(5)),
   }));
   fs.mkdirSync(path.dirname(PTAL_OUT), { recursive: true });
-  fs.writeFileSync(PTAL_OUT, JSON.stringify({
-    updatedAt: new Date().toISOString(),
-    source: 'JCTSL-PTAL (Soni, community dataset)',
-    sourceUrl: `https://github.com/${REPO}`,
-    note: 'Static research dataset (PTAL per ~1 km grid, JCTSL bus + metro). Not a live transit feed.',
-    cells,
-    wards: wardsOut,
-  }));
+  fs.writeFileSync(
+    PTAL_OUT,
+    JSON.stringify({
+      updatedAt: new Date().toISOString(),
+      source: 'JCTSL-PTAL (Soni, community dataset)',
+      sourceUrl: `https://github.com/${REPO}`,
+      note: 'Static research dataset (PTAL per ~1 km grid, JCTSL bus + metro). Not a live transit feed.',
+      cells,
+      wards: wardsOut,
+    }),
+  );
   console.log(`JCTSL-PTAL: ${cells.length} grid cells, ${wardsOut.length} wards -> ${PTAL_OUT}`);
 }
 
@@ -146,11 +178,23 @@ async function importRoutes() {
       const coords = line.map(([x, y]) => (projected ? utmToLngLat(x, y) : [x, y]));
       const step = Math.max(1, Math.floor(coords.length / 200)); // thin to ~200 points per line
       const thinned = coords.filter((_, i) => i % step === 0 || i === coords.length - 1);
-      if (thinned.length > 1) features.push({ type: 'Feature', properties: { route }, geometry: { type: 'LineString', coordinates: thinned } });
+      if (thinned.length > 1)
+        features.push({
+          type: 'Feature',
+          properties: { route },
+          geometry: { type: 'LineString', coordinates: thinned },
+        });
     }
   }
   fs.mkdirSync(path.dirname(ROUTES_OUT), { recursive: true });
-  fs.writeFileSync(ROUTES_OUT, JSON.stringify({ type: 'FeatureCollection', attribution: 'JCTSL-PTAL (github.com/SoniAnmol/JCTSL-PTAL)', features }));
+  fs.writeFileSync(
+    ROUTES_OUT,
+    JSON.stringify({
+      type: 'FeatureCollection',
+      attribution: 'JCTSL-PTAL (github.com/SoniAnmol/JCTSL-PTAL)',
+      features,
+    }),
+  );
   console.log(`JCTSL routes: ${files.length} routes, ${features.length} line(s) -> ${ROUTES_OUT}`);
 }
 

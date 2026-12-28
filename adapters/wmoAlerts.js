@@ -23,23 +23,75 @@ const TYPE_NAME = 'local_postgis:postgis_geojsons';
 // this list (US, Canada, China, Kazakhstan, Middle East...) are simply never fetched.
 const REGION_OF_ISO2 = {
   ru: 'Russia',
-  es: 'Europe', ee: 'Europe', gr: 'Europe', pt: 'Europe', ba: 'Europe', rs: 'Europe', lv: 'Europe', me: 'Europe',
-  is: 'Europe', fi: 'Europe', fr: 'Europe', de: 'Europe', it: 'Europe', pl: 'Europe', ua: 'Europe', by: 'Europe',
-  md: 'Europe', al: 'Europe', mk: 'Europe', hr: 'Europe', si: 'Europe', sk: 'Europe', cz: 'Europe', hu: 'Europe',
-  ro: 'Europe', bg: 'Europe', at: 'Europe', ch: 'Europe', be: 'Europe', nl: 'Europe', dk: 'Europe', se: 'Europe',
-  no: 'Europe', ie: 'Europe', gb: 'Europe', lt: 'Europe', lu: 'Europe', mt: 'Europe', cy: 'Europe',
-  co: 'South America', cl: 'South America', ar: 'South America', ec: 'South America', pe: 'South America',
-  bo: 'South America', py: 'South America', uy: 'South America', ve: 'South America', br: 'South America',
-  gy: 'South America', sr: 'South America', pa: 'South America',
-  dz: 'North Africa', ly: 'North Africa', tn: 'North Africa', ma: 'North Africa', eg: 'North Africa',
-  mr: 'North Africa', eh: 'North Africa', sd: 'North Africa',
+  es: 'Europe',
+  ee: 'Europe',
+  gr: 'Europe',
+  pt: 'Europe',
+  ba: 'Europe',
+  rs: 'Europe',
+  lv: 'Europe',
+  me: 'Europe',
+  is: 'Europe',
+  fi: 'Europe',
+  fr: 'Europe',
+  de: 'Europe',
+  it: 'Europe',
+  pl: 'Europe',
+  ua: 'Europe',
+  by: 'Europe',
+  md: 'Europe',
+  al: 'Europe',
+  mk: 'Europe',
+  hr: 'Europe',
+  si: 'Europe',
+  sk: 'Europe',
+  cz: 'Europe',
+  hu: 'Europe',
+  ro: 'Europe',
+  bg: 'Europe',
+  at: 'Europe',
+  ch: 'Europe',
+  be: 'Europe',
+  nl: 'Europe',
+  dk: 'Europe',
+  se: 'Europe',
+  no: 'Europe',
+  ie: 'Europe',
+  gb: 'Europe',
+  lt: 'Europe',
+  lu: 'Europe',
+  mt: 'Europe',
+  cy: 'Europe',
+  co: 'South America',
+  cl: 'South America',
+  ar: 'South America',
+  ec: 'South America',
+  pe: 'South America',
+  bo: 'South America',
+  py: 'South America',
+  uy: 'South America',
+  ve: 'South America',
+  br: 'South America',
+  gy: 'South America',
+  sr: 'South America',
+  pa: 'South America',
+  dz: 'North Africa',
+  ly: 'North Africa',
+  tn: 'North Africa',
+  ma: 'North Africa',
+  eg: 'North Africa',
+  mr: 'North Africa',
+  eh: 'North Africa',
+  sd: 'North Africa',
 };
 
 const POPULATION_MAX_POLYGONS = 10; // a warning split over more municipality/pieces than this isn't worth summing
 const POPULATION_BUDGET = 40; // new WorldPop lookups per refresh (runs in the background - see below)
 
 function buildUrl() {
-  const like = Object.keys(REGION_OF_ISO2).map((iso2) => `capurl LIKE '${iso2}-%'`).join(' OR ');
+  const like = Object.keys(REGION_OF_ISO2)
+    .map((iso2) => `capurl LIKE '${iso2}-%'`)
+    .join(' OR ');
   const now = new Date().toISOString();
   const cql = `row_type='POLYGON' AND expires > '${now}' AND (${like})`;
   const params = new URLSearchParams({
@@ -52,7 +104,14 @@ function buildUrl() {
   return `${WFS_BASE}?${params}`;
 }
 
-const slug = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+const slug = (s) =>
+  String(s)
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 60);
 const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
 const countryOf = (iso2) => countryNames.of(iso2.toUpperCase()) ?? iso2.toUpperCase();
 const isEnglish = (p) => /^[a-z]{2}-[^/]*-en\//i.test(p.capurl || '') || /\bwarning\b/i.test(p.event || '');
@@ -62,7 +121,10 @@ const isEnglish = (p) => /^[a-z]{2}-[^/]*-en\//i.test(p.capurl || '') || /\bwarn
 const severityOf = (s) => (s >= 4 ? 5 : s >= 2 ? 4 : 3);
 
 function shortAreas(areadesc, keep = 3) {
-  const names = String(areadesc || '').split(/[,;]/).map((s) => s.trim()).filter(Boolean);
+  const names = String(areadesc || '')
+    .split(/[,;]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
   if (names.length <= keep) return names.join(', ');
   return `${names.slice(0, keep).join(', ')} +${names.length - keep} more`;
 }
@@ -76,7 +138,14 @@ function dropTranslations(features) {
   for (const f of features) {
     const p = f.properties;
     const { kind } = classifyHazard(p.event);
-    const key = [(p.capurl || '').slice(0, 2), kind, p.s, p.sent, p.expires, f.bbox.map((n) => n.toFixed(3)).join()].join('|');
+    const key = [
+      (p.capurl || '').slice(0, 2),
+      kind,
+      p.s,
+      p.sent,
+      p.expires,
+      f.bbox.map((n) => n.toFixed(3)).join(),
+    ].join('|');
     const kept = byArea.get(key);
     if (!kept || (!isEnglish(kept.properties) && isEnglish(p))) byArea.set(key, f);
   }
@@ -87,8 +156,10 @@ function bboxOf(features) {
   let [minX, minY, maxX, maxY] = features[0].bbox;
   for (const f of features.slice(1)) {
     const [x0, y0, x1, y1] = f.bbox;
-    minX = Math.min(minX, x0); minY = Math.min(minY, y0);
-    maxX = Math.max(maxX, x1); maxY = Math.max(maxY, y1);
+    minX = Math.min(minX, x0);
+    minY = Math.min(minY, y0);
+    maxX = Math.max(maxX, x1);
+    maxY = Math.max(maxY, y1);
   }
   return { lat: (minY + maxY) / 2, lng: (minX + maxX) / 2 };
 }
@@ -108,7 +179,8 @@ async function fetchWmoAlerts() {
     const iso2 = (p.cn || p.capurl || '').split(/[-/]/)[0].toLowerCase();
     if (!REGION_OF_ISO2[iso2]) continue;
     const key = `${iso2}|${p.event}|${p.sent}`;
-    if (!groups.has(key)) groups.set(key, { iso2, event: p.event, sent: p.sent, expires: p.expires, areadesc: p.areadesc, features: [] });
+    if (!groups.has(key))
+      groups.set(key, { iso2, event: p.event, sent: p.sent, expires: p.expires, areadesc: p.areadesc, features: [] });
     groups.get(key).features.push(f);
   }
 
@@ -118,14 +190,20 @@ async function fetchWmoAlerts() {
   if (!populationRun) {
     const wanted = [...groups.values()]
       .filter((g) => g.features.length <= POPULATION_MAX_POLYGONS)
-      .sort((a, b) => Math.max(...b.features.map((f) => f.properties.s || 0)) - Math.max(...a.features.map((f) => f.properties.s || 0)))
+      .sort(
+        (a, b) =>
+          Math.max(...b.features.map((f) => f.properties.s || 0)) -
+          Math.max(...a.features.map((f) => f.properties.s || 0)),
+      )
       .map((g) => ({ type: 'MultiPolygon', coordinates: g.features.map((f) => f.geometry.coordinates) }));
     populationRun = fillPopulations(wanted, { budget: POPULATION_BUDGET })
       .catch((err) => {
         console.warn(`[wmoAlerts] population lookups failed: ${err.message}`);
         return 0;
       })
-      .finally(() => { populationRun = null; });
+      .finally(() => {
+        populationRun = null;
+      });
   }
 
   const events = [];
@@ -185,7 +263,9 @@ async function fetchWmoAlerts() {
     withPopulation,
     populationLookupRunning: Boolean(populationRun),
   };
-  console.log(`[wmoAlerts] ${features.length} active warning polygons -> ${events.length} markers (${withPopulation} with population)`);
+  console.log(
+    `[wmoAlerts] ${features.length} active warning polygons -> ${events.length} markers (${withPopulation} with population)`,
+  );
   return events;
 }
 

@@ -92,7 +92,11 @@ async function fetchQuery({ label, query, country = null }) {
   return articles.map((a) => ({ ...a, topic: label, onlyCountry: country }));
 }
 
-const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const slug = (s) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 
 /** Severity from mention volume and recency only; capped at 3 (media is weak evidence). */
 function severityFromCoverage(count, newestAgeHours) {
@@ -120,7 +124,16 @@ let nextQueryIndex = 0; // round-robin start, so a cut-short cycle resumes where
  */
 async function fetchGdelt() {
   const queries = config.gdelt.queries;
-  const stats = { queries: queries.length, queriesOk: 0, fromCache: 0, rateLimited: false, queryErrors: [], articles: 0, placed: 0, dropped: 0 };
+  const stats = {
+    queries: queries.length,
+    queriesOk: 0,
+    fromCache: 0,
+    rateLimited: false,
+    queryErrors: [],
+    articles: 0,
+    placed: 0,
+    dropped: 0,
+  };
 
   for (let n = 0; n < queries.length; n += 1) {
     const i = (nextQueryIndex + n) % queries.length;
@@ -169,7 +182,13 @@ async function fetchGdelt() {
     stats.placed += 1;
     const key = `${a.topic}|${place.name}`;
     if (!clusters.has(key)) clusters.set(key, { topic: a.topic, place, articles: [] });
-    clusters.get(key).articles.push({ title: a.title, url: a.url, domain: a.domain ?? null, seen, publisherCountry: a.sourcecountry ?? null });
+    clusters.get(key).articles.push({
+      title: a.title,
+      url: a.url,
+      domain: a.domain ?? null,
+      seen,
+      publisherCountry: a.sourcecountry ?? null,
+    });
   }
 
   const events = [];
@@ -212,8 +231,11 @@ async function fetchGdelt() {
   }
 
   lastStats = stats;
-  if (stats.queryErrors.length) console.warn(`[gdelt] ${stats.queryErrors.length} query error(s): ${stats.queryErrors.join('; ')}`);
-  console.log(`[gdelt] ${stats.queriesOk}/${stats.queries} queries fetched, ${stats.fromCache} reused from cache${stats.rateLimited ? ' (rate limited, cycle stopped)' : ''}, ${stats.articles} articles, ${stats.placed} placed, ${stats.dropped} dropped (no place in headline) -> ${events.length} clusters`);
+  if (stats.queryErrors.length)
+    console.warn(`[gdelt] ${stats.queryErrors.length} query error(s): ${stats.queryErrors.join('; ')}`);
+  console.log(
+    `[gdelt] ${stats.queriesOk}/${stats.queries} queries fetched, ${stats.fromCache} reused from cache${stats.rateLimited ? ' (rate limited, cycle stopped)' : ''}, ${stats.articles} articles, ${stats.placed} placed, ${stats.dropped} dropped (no place in headline) -> ${events.length} clusters`,
+  );
   return events;
 }
 

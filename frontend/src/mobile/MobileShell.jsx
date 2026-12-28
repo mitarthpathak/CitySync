@@ -10,11 +10,30 @@ import { useThemeColor } from '../scene/useThemeColor.js'
  * The phone layout: one screen at a time, a tab bar under the thumb, details in sheets. AppShell
  * owns all state and passes the shared dialogs (event, sources, search) as `children`.
  */
-export default function MobileShell({ view, feed, focus, location, radiusKm, myLocation, onLocationChange, onRadiusChange, onFlyTo, onFocusEvent, onSelectEvent, onOpenSearch, onOpenSources, children }) {
+export default function MobileShell({
+  view,
+  feed,
+  focus,
+  location,
+  radiusKm,
+  myLocation,
+  onLocationChange,
+  onRadiusChange,
+  onFlyTo,
+  onFocusEvent,
+  onSelectEvent,
+  onOpenSearch,
+  onOpenSources,
+  children,
+}) {
   // The globe is a big download and a WebGL context: not before someone looks at it, and then kept.
   const [globeSeen, setGlobeSeen] = useState(view === 'global')
-  useEffect(() => { if (view === 'global') setGlobeSeen(true) }, [view])
-  useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }) }, [view])
+  useEffect(() => {
+    if (view === 'global') setGlobeSeen(true)
+  }, [view])
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [view])
   useThemeColor(view === 'global' ? '#04060e' : null) // the area screen uses its own sky
   const [menuOpen, setMenuOpen] = useState(false)
   const closeMenu = useCallback(() => setMenuOpen(false), [])
@@ -23,11 +42,26 @@ export default function MobileShell({ view, feed, focus, location, radiusKm, myL
     <div className="mb" data-view={view}>
       {globeSeen && (
         <main className="mb-layer" data-active={view === 'global'} inert={view !== 'global'}>
-          <MobileGlobal active={view === 'global'} feed={feed} focus={focus} onFlyTo={onFlyTo} onFocusEvent={onFocusEvent} onSelectEvent={onSelectEvent} />
+          <MobileGlobal
+            active={view === 'global'}
+            feed={feed}
+            focus={focus}
+            onFlyTo={onFlyTo}
+            onFocusEvent={onFocusEvent}
+            onSelectEvent={onSelectEvent}
+          />
         </main>
       )}
       {view === 'local' && (
-        <MobileLocal location={location} radiusKm={radiusKm} onLocationChange={onLocationChange} onRadiusChange={onRadiusChange} onSelectEvent={onSelectEvent} onOpenSearch={onOpenSearch} onOpenSources={onOpenSources} />
+        <MobileLocal
+          location={location}
+          radiusKm={radiusKm}
+          onLocationChange={onLocationChange}
+          onRadiusChange={onRadiusChange}
+          onSelectEvent={onSelectEvent}
+          onOpenSearch={onOpenSearch}
+          onOpenSources={onOpenSources}
+        />
       )}
       <TabBar view={view} menuOpen={menuOpen} onSearch={onOpenSearch} onMenu={() => setMenuOpen(true)} />
       <LocateToast {...myLocation} />

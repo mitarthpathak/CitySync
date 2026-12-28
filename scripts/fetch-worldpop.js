@@ -8,12 +8,21 @@ const fs = require('fs');
 const path = require('path');
 const { wards, wardAt } = require('../lib/wards');
 
-const RASTER_URL = 'https://data.worldpop.org/GIS/Population/Global_2000_2020_1km_UNadj/2020/IND/ind_ppp_2020_1km_Aggregated_UNadj.tif';
+const RASTER_URL =
+  'https://data.worldpop.org/GIS/Population/Global_2000_2020_1km_UNadj/2020/IND/ind_ppp_2020_1km_Aggregated_UNadj.tif';
 const OUTPUT = path.join(__dirname, '..', 'data', 'jaipur-ward-population.json');
 
 function wardsBbox() {
   let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
-  const visit = (c) => (typeof c[0] === 'number' ? ([west, south, east, north] = [Math.min(west, c[0]), Math.min(south, c[1]), Math.max(east, c[0]), Math.max(north, c[1])]) : c.forEach(visit));
+  const visit = (c) =>
+    typeof c[0] === 'number'
+      ? ([west, south, east, north] = [
+          Math.min(west, c[0]),
+          Math.min(south, c[1]),
+          Math.max(east, c[0]),
+          Math.max(north, c[1]),
+        ])
+      : c.forEach(visit);
   for (const f of wards.features) visit(f.geometry.coordinates);
   return { west, south, east, north };
 }
@@ -46,7 +55,14 @@ function wardsBbox() {
     const ward = wardAt(lat, lng);
     if (!ward) continue;
     const id = ward.properties.ward_id;
-    const t = totals.get(id) ?? { ward_id: id, ward_name: ward.properties.ward_name, population: 0, pixels: 0, latSum: 0, lngSum: 0 };
+    const t = totals.get(id) ?? {
+      ward_id: id,
+      ward_name: ward.properties.ward_name,
+      population: 0,
+      pixels: 0,
+      latSum: 0,
+      lngSum: 0,
+    };
     t.population += value;
     t.pixels += 1;
     t.latSum += lat;
@@ -61,15 +77,24 @@ function wardsBbox() {
     lng: Number((lngSum / t.pixels).toFixed(5)),
   }));
   fs.mkdirSync(path.dirname(OUTPUT), { recursive: true });
-  fs.writeFileSync(OUTPUT, JSON.stringify({
-    updatedAt: new Date().toISOString(),
-    source: 'WorldPop 2020, 1 km UN-adjusted (ind_ppp_2020_1km_Aggregated_UNadj)',
-    sourceUrl: RASTER_URL,
-    license: 'CC BY 4.0 - WorldPop (www.worldpop.org)',
-    method: 'Sum of 1 km pixels whose centre falls inside each ward polygon (approximate at ward edges).',
-    wards: rows,
-  }, null, 2));
-  console.log(`WorldPop: ${rows.length}/${wards.features.length} wards, total ${rows.reduce((a, r) => a + r.population, 0).toLocaleString()} people -> ${OUTPUT}`);
+  fs.writeFileSync(
+    OUTPUT,
+    JSON.stringify(
+      {
+        updatedAt: new Date().toISOString(),
+        source: 'WorldPop 2020, 1 km UN-adjusted (ind_ppp_2020_1km_Aggregated_UNadj)',
+        sourceUrl: RASTER_URL,
+        license: 'CC BY 4.0 - WorldPop (www.worldpop.org)',
+        method: 'Sum of 1 km pixels whose centre falls inside each ward polygon (approximate at ward edges).',
+        wards: rows,
+      },
+      null,
+      2,
+    ),
+  );
+  console.log(
+    `WorldPop: ${rows.length}/${wards.features.length} wards, total ${rows.reduce((a, r) => a + r.population, 0).toLocaleString()} people -> ${OUTPUT}`,
+  );
 })().catch((err) => {
   console.error(`WorldPop import failed: ${err.message}`);
   process.exit(1);

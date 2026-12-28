@@ -19,8 +19,17 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   for (const d of DESTINATIONS) {
     try {
       const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=in&q=${encodeURIComponent(d.query)}`;
-      const found = await (await fetch(url, { headers: { 'User-Agent': 'CitySync build contact: local-project' } })).json();
-      if (found[0] && Number.isFinite(Number(found[0].lat))) results.push({ name: d.name, kind: d.kind, lat: Number(found[0].lat), lng: Number(found[0].lon), geocoder: 'Nominatim (one-time build cache)' });
+      const found = await (
+        await fetch(url, { headers: { 'User-Agent': 'CitySync build contact: local-project' } })
+      ).json();
+      if (found[0] && Number.isFinite(Number(found[0].lat)))
+        results.push({
+          name: d.name,
+          kind: d.kind,
+          lat: Number(found[0].lat),
+          lng: Number(found[0].lon),
+          geocoder: 'Nominatim (one-time build cache)',
+        });
       else console.warn(`not found: ${d.query}`);
     } catch (err) {
       console.warn(`failed: ${d.query} (${err.message})`);

@@ -14,8 +14,14 @@ function resolveTag(as) {
 function fadeTargets(y, blur) {
   const from = { opacity: 0 }
   const to = { opacity: 1 }
-  if (y) { from.y = y; to.y = 0 }
-  if (blur) { from.filter = `blur(${blur}px)`; to.filter = 'blur(0px)' }
+  if (y) {
+    from.y = y
+    to.y = 0
+  }
+  if (blur) {
+    from.filter = `blur(${blur}px)`
+    to.filter = 'blur(0px)'
+  }
   return [from, to]
 }
 
@@ -46,9 +52,16 @@ export function CountUp({ value, decimals = 0, className, duration = 2.2 }) {
   const [text, setText] = useState((reduced ? value : 0).toFixed(decimals))
   useEffect(() => {
     if (!inView) return
-    if (reduced) { setText(value.toFixed(decimals)); return }
+    if (reduced) {
+      setText(value.toFixed(decimals))
+      return
+    }
     const controls = animate(0, value, { duration, ease: EASE, onUpdate: (v) => setText(v.toFixed(decimals)) })
     return () => controls.stop()
   }, [inView, reduced, value, decimals, duration])
-  return <span ref={ref} className={className}>{text}</span>
+  return (
+    <span ref={ref} className={className}>
+      {text}
+    </span>
+  )
 }

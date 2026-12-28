@@ -18,7 +18,10 @@ const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 /** Straight lines between [x, y] points. */
 function interpolate(points, x) {
-  const i = Math.max(1, points.findIndex(([px]) => px >= x));
+  const i = Math.max(
+    1,
+    points.findIndex(([px]) => px >= x),
+  );
   const [[x0, y0], [x1, y1]] = [points[i - 1], points[i]];
   return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
 }
@@ -28,7 +31,8 @@ function weatherFactor(current) {
   const mm = current.precipMm ?? typicalRainMm(current.weatherCode);
   if (mm >= 1) return { factor: H.weatherFactor.rain, why: 'fewer visitors in the rain' };
   if (mm >= 0.2) return { factor: H.weatherFactor.drizzle, why: 'a little rain' };
-  if ((current.feelsLikeC ?? current.tempC) >= H.heatC) return { factor: H.weatherFactor.heat, why: 'fewer visitors in this heat' };
+  if ((current.feelsLikeC ?? current.tempC) >= H.heatC)
+    return { factor: H.weatherFactor.heat, why: 'fewer visitors in this heat' };
   if ([45, 48].includes(current.weatherCode)) return { factor: H.weatherFactor.fog, why: 'fog' };
   return { factor: 1, why: 'dry weather' };
 }
@@ -62,12 +66,24 @@ function estimateVisitors(nowMs, current = null) {
         title: `${m.name}: closed now, opens ${next ? 'at' : 'tomorrow at'} ${clockLabel((next ?? m.hours[0])[0])}`,
         severity: 1,
         source: 'Incredible India (Government of India)',
-        raw: { place: m.name, open: false, hours, note: 'Published opening hours; they can change for holidays and events.' },
+        raw: {
+          place: m.name,
+          open: false,
+          hours,
+          note: 'Published opening hours; they can change for holidays and events.',
+        },
       });
     }
     const shape = interpolate(H.sessionShape, (hour - session[0]) / (session[1] - session[0]));
     const busy = 100 * H.monthFactor[clock.month - 1] * H.dayFactor[day] * shape * weather.factor;
-    const level = busy >= H.veryBusyPct ? 'very busy' : busy >= H.busyPct ? 'busy' : busy >= H.moderatePct ? 'moderately busy' : 'quiet';
+    const level =
+      busy >= H.veryBusyPct
+        ? 'very busy'
+        : busy >= H.busyPct
+          ? 'busy'
+          : busy >= H.moderatePct
+            ? 'moderately busy'
+            : 'quiet';
     return makeEvent({
       ...common,
       tag: 'ESTIMATED',
@@ -82,7 +98,12 @@ function estimateVisitors(nowMs, current = null) {
         hours,
         busyPct: to5(busy),
         range: `${to5(busy - H.spreadPct)}–${to5(busy + H.spreadPct)}% of its busiest hour`,
-        based_on: ['official opening hours', 'season and time of day', yearEnd ? 'year-end holidays' : { work: 'working day', saturday: 'Saturday', off: 'day off' }[day], weather.why],
+        based_on: [
+          'official opening hours',
+          'season and time of day',
+          yearEnd ? 'year-end holidays' : { work: 'working day', saturday: 'Saturday', off: 'day off' }[day],
+          weather.why,
+        ],
         note: 'An estimate, not a count. Festivals that move with the calendar are not in it.',
       },
     });
@@ -90,20 +111,22 @@ function estimateVisitors(nowMs, current = null) {
 
   for (const m of MONUMENTS.filter((x) => x.lightShow)) {
     const [last] = m.lightShow.map(([, at]) => at).sort((a, b) => b - a);
-    events.push(makeEvent({
-      id: `light-show-${slug(m.name)}`,
-      type: 'event',
-      layer: 'pois',
-      tag: 'REAL_STATIC',
-      title: `Light show at ${m.name}: ${m.lightShow.map(([language, at]) => `${clockLabel(at)} (${language})`).join(', ')}`,
-      lat: m.lat,
-      lng: m.lng,
-      timestamp: slot,
-      severity: 1,
-      source: 'Incredible India (Government of India)',
-      sourceUrl: m.page,
-      raw: { place: m.name, over_for_today: hour > last + 1, note: 'Published timetable; confirm before you go.' },
-    }));
+    events.push(
+      makeEvent({
+        id: `light-show-${slug(m.name)}`,
+        type: 'event',
+        layer: 'pois',
+        tag: 'REAL_STATIC',
+        title: `Light show at ${m.name}: ${m.lightShow.map(([language, at]) => `${clockLabel(at)} (${language})`).join(', ')}`,
+        lat: m.lat,
+        lng: m.lng,
+        timestamp: slot,
+        severity: 1,
+        source: 'Incredible India (Government of India)',
+        sourceUrl: m.page,
+        raw: { place: m.name, over_for_today: hour > last + 1, note: 'Published timetable; confirm before you go.' },
+      }),
+    );
   }
   return events;
 }

@@ -20,7 +20,7 @@ export const TAGS = Object.freeze({
   MEDIA_REPORTED: 'MEDIA_REPORTED',
   ESTIMATED: 'ESTIMATED',
   SIMULATED: 'SIMULATED',
-});
+})
 
 /**
  * Unwraps a fetch Response for a /api/local or /api/globe endpoint into its
@@ -30,5 +30,5 @@ export const TAGS = Object.freeze({
  * @returns {Promise<Envelope>}
  */
 export async function unwrapEnvelope(response) {
-  return response.json();
+  return response.json()
 }

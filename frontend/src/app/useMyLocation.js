@@ -37,12 +37,20 @@ export function useMyLocation(onChange) {
           setLocating(false)
           // ~100 m is plenty for a neighbourhood view, and the point ends up in a shareable link
           const round = (n) => Math.round(n * 1000) / 1000
-          onChange(toLocation({ lat: round(position.coords.latitude), lng: round(position.coords.longitude), label: 'My location' }))
+          onChange(
+            toLocation({
+              lat: round(position.coords.latitude),
+              lng: round(position.coords.longitude),
+              label: 'My location',
+            }),
+          )
         },
         (error) => {
           setLocating(false)
           // 1 = PERMISSION_DENIED, 2 = POSITION_UNAVAILABLE, 3 = TIMEOUT (GeolocationPositionError)
-          showNote(error.code === 1 ? 'denied' : error.code === 2 ? 'unavailable' : error.code === 3 ? 'timeout' : 'error')
+          showNote(
+            error.code === 1 ? 'denied' : error.code === 2 ? 'unavailable' : error.code === 3 ? 'timeout' : 'error',
+          )
         },
         { enableHighAccuracy: false, timeout: 10_000, maximumAge: 60_000 },
       )
