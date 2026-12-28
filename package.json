@@ -15,7 +15,11 @@
     "build:worldpop": "node scripts/fetch-worldpop.js",
     "build:destinations": "node scripts/geocode-destinations.js",
     "test": "node --test test/*.test.js",
-    "build": "npm --prefix frontend run build"
+    "build": "npm --prefix frontend run build",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm run lint && npm test && npm --prefix frontend test && npm run build"
   },
   "engines": {
     "node": ">=18"
@@ -29,6 +33,12 @@
     "express": "^5.2.1"
   },
   "devDependencies": {
-    "geotiff": "^3.0.5"
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "geotiff": "^3.0.5",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3"
   }
 }

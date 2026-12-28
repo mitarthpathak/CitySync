@@ -16,7 +16,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       const response = await fetch(url, { headers: { 'User-Agent': 'CitySync build contact: local-project' } });
       const found = await response.json();
       if (found[0] && Number.isFinite(Number(found[0].lat)) && Number.isFinite(Number(found[0].lon))) results.push({ ...row, lat: Number(found[0].lat), lng: Number(found[0].lon), geocoder: 'Nominatim (one-time build cache)' });
-    } catch (_) { /* skipped by design */ }
+    } catch { /* skipped by design */ }
     await sleep(1100);
   }
   fs.mkdirSync(path.dirname(output), { recursive: true });
