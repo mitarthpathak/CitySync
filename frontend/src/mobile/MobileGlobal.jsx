@@ -111,7 +111,7 @@ export default function MobileGlobal({ active, feed, focus, onFlyTo, onFocusEven
               {deck.button}
             </div>
             {deck.progress}
-            <EventDeck deck={deck} events={events} loading={loading} onSelectEvent={onSelectEvent} />
+            <EventDeck deck={deck} events={events} loading={loading} mode={health.mode} onSelectEvent={onSelectEvent} />
           </>
         }
       >

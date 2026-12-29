@@ -3,6 +3,10 @@
 What changed in each [release](https://github.com/mitarthpathak/CitySync/releases). Versions follow [semantic versioning](https://semver.org/).
 Add new changes under an `## Unreleased` heading; [releasing.md](docs/releasing.md) explains the rest.
 
+## Unreleased
+
+- Explain why the live signal deck is empty in offline demo mode.
+
 ## 1.0.0
 
 The first formal release.
