@@ -30,7 +30,7 @@ an issue, [open one](https://github.com/mitarthpathak/CitySync/issues/new/choose
 ## Add a data source
 
 1. Check that its terms allow this use, and that it works without a key or stays off without one.
-2. Write an adapter in `adapters/` that returns events in the [event schema](README.md#event-schema), and register it in `lib/sources.js` with its attribution.
+2. Write an adapter in `adapters/` that returns events in the [event schema](docs/reference.md#event-schema), and register it in `lib/sources.js` with its attribution.
 3. Add a test that needs no network.
 4. List bundled data in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

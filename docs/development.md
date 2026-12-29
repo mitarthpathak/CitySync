@@ -2,7 +2,7 @@
 
 ## Where things are
 
-The [README](../README.md#layout) lists every backend module, and the [frontend README](../frontend/README.md) explains the web app.
+The [backend reference](reference.md#layout) lists every backend module, and the [frontend README](../frontend/README.md) explains the web app.
 
 | To change | Open |
 | --- | --- |
@@ -32,4 +32,4 @@ The [README](../README.md#layout) lists every backend module, and the [frontend 
 - **The backend uses `require` and semicolons; the web app uses `import` and none.** Prettier handles the semicolons.
 - **Tests must not use the network.** Give an adapter a saved answer instead.
 - **A request never waits for an outside service.** Answers come from the cache, which a scheduler fills.
-- **[CONTRACT.md](CONTRACT.md)** describes the original split of the work. The README is the current reference.
+- **[CONTRACT.md](CONTRACT.md)** describes the original split of the work. [reference.md](reference.md) is the current one.
