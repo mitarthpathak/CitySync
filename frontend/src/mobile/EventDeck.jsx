@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { ChevronRight, Pause, Play } from 'lucide-react'
 import { Waiting } from '../app/Connection.jsx'
 import { LAYER_BY_ID, TAGS, headline, layerOf, tagOf } from '../lib/layers.js'
+import { deckEmptyMessage } from '../lib/deck.js'
 import { nameOf, colorOf } from '../lib/severity.js'
 import { formatAgo } from '../lib/time.js'
 import { tick } from '../lib/haptics.js'
@@ -103,12 +104,10 @@ export function useEventDeck({ events, active, focus, onFlyTo }) {
   return { row, current, touring, stop, button, progress }
 }
 
-export default function EventDeck({ deck, events, loading, onSelectEvent }) {
+export default function EventDeck({ deck, events, loading, mode, onSelectEvent }) {
   if (events.length === 0)
     return (
-      <p className="mb-deck-empty">
-        {loading ? <Waiting>Listening to the world…</Waiting> : 'Nothing matches these filters right now.'}
-      </p>
+      <p className="mb-deck-empty">{loading ? <Waiting>Listening to the world…</Waiting> : deckEmptyMessage(mode)}</p>
     )
   return (
     <div className="mb-deck" {...deck.row}>

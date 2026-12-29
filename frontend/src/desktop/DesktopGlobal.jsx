@@ -5,6 +5,7 @@ import { Waiting } from '../app/Connection.jsx'
 import { SEVERITY_FILTERS, STATUS_TEXT, useGlobalModel } from '../app/useGlobalModel.js'
 import { LAYER_BY_ID, TAGS, headline, layerOf, tagOf } from '../lib/layers.js'
 import { SEVERITY_COLORS, SEVERITY_NAMES, colorOf, nameOf } from '../lib/severity.js'
+import { deckEmptyMessage } from '../lib/deck.js'
 import { formatAgo } from '../lib/time.js'
 import { useReducedMotion } from '../lib/useReducedMotion.js'
 import CountUp from '../scene/CountUp.jsx'
@@ -77,7 +78,7 @@ function LayersCard({ model }) {
   )
 }
 
-function EventRail({ events, tour, loading, onPick }) {
+function EventRail({ events, tour, loading, mode, onPick }) {
   const listRef = useRef(null)
   useEffect(() => {
     const list = listRef.current
@@ -86,9 +87,7 @@ function EventRail({ events, tour, loading, onPick }) {
   }, [tour.index])
   if (!events.length)
     return (
-      <p className="mb-deck-empty">
-        {loading ? <Waiting>Listening to the world…</Waiting> : 'Nothing matches these filters right now.'}
-      </p>
+      <p className="mb-deck-empty">{loading ? <Waiting>Listening to the world…</Waiting> : deckEmptyMessage(mode)}</p>
     )
   return (
     <ul className="dt-rail" ref={listRef}>
@@ -321,7 +320,7 @@ export default function DesktopGlobal({
             {events.length} of {visible.length}
           </span>
         </header>
-        <EventRail events={events} tour={tour} loading={loading} onPick={pick} />
+        <EventRail events={events} tour={tour} loading={loading} mode={model.health.mode} onPick={pick} />
         {hotspots.length > 0 && (
           <section className="dt-hotspots">
             <h3 title="Different kinds of signal, close together. Not a confirmed common cause.">
