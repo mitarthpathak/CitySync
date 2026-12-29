@@ -33,6 +33,24 @@ test('USGS uses the magnitude when the place is missing', async (t) => {
   assert.equal(event.title, 'Earthquake M4.5');
 });
 
+test('USGS treats missing magnitude as informational and classifies the thresholds', async (t) => {
+  const magnitudes = [undefined, 2.9, 3, 4, 5];
+  mockFeed(t, {
+    features: magnitudes.map((mag, index) => ({
+      ...quake,
+      id: String(index),
+      properties: { time: quake.properties.time, mag },
+    })),
+  });
+  const events = await fetchUsgs();
+  assert.equal(events[0].raw.magnitude, null);
+  assert.equal(events[0].title, 'Earthquake');
+  assert.deepEqual(
+    events.map((event) => event.severity),
+    [1, 2, 3, 4, 5],
+  );
+});
+
 test('USGS skips a malformed feature and keeps both neighbors', async (t) => {
   mockFeed(t, { features: [quake, { geometry: null }, { ...quake, id: 'next' }] });
   const events = await fetchUsgs();
