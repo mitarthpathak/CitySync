@@ -696,10 +696,9 @@ export default function GlobeView({
       .slice(0, MAX_RINGS)
   }, [items, reduced, closeUp])
 
-  // customThreeObjectUpdate reads selection from a ref, but react-globe.gl only re-digests a
-  // layer when customLayerData's own reference changes — this shallow copy forces that re-digest
-  // on selection so the highlight repaints immediately.
-  const customLayerData = useMemo(() => [...items], [items, selectedId])
+  // Keep selection and layer data in the same snapshot. react-globe.gl re-digests the layer
+  // when the data reference changes, so copy the array (not the markers) on selection too.
+  const markerLayer = useMemo(() => ({ data: [...items], selectedId }), [items, selectedId])
 
   // latest props without re-creating the globe callbacks
   const onSelectRef = useRef(onSelectEvent)
@@ -730,13 +729,13 @@ export default function GlobeView({
   )
   const customThreeObjectUpdate = useCallback(
     (sprite, d, globeRadius) => {
-      const isSelected = !d.isCluster && d.id === selectedIdRef.current
+      const isSelected = !d.isCluster && d.id === markerLayer.selectedId
       const look = lookOf(d)
       sprite.material = materials.get(look, isSelected)
       sprite.userData.spot = { ...directionOf(d.lat, d.lng), size: look.scale * (isSelected ? SELECTED_SCALE_MULT : 1) }
       placeMarker(sprite, altitudeRef.current, globeRadius)
     },
-    [materials],
+    [materials, markerLayer.selectedId],
   )
 
   // ---- ring styling: boost the selected event's ring, if it has one -------------
@@ -1020,7 +1019,7 @@ export default function GlobeView({
               onGlobeReady={handleReady}
               onGlobeClick={handleGlobeClick}
               onZoom={handleZoom}
-              customLayerData={customLayerData}
+              customLayerData={markerLayer.data}
               customThreeObject={customThreeObject}
               customThreeObjectUpdate={customThreeObjectUpdate}
               customLayerLabel={pointLabel}
