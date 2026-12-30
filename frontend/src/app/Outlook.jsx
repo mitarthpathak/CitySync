@@ -143,7 +143,7 @@ export default function Outlook({ conditions, pending }) {
   const { width } = useElementSize(gridRef)
   const [hover, setHover] = useState(null)
   const [asTable, setAsTable] = useState(false)
-  const hours = conditions?.hours ?? []
+  const hours = useMemo(() => conditions?.hours ?? [], [conditions?.hours])
   const offsetSec = conditions?.utcOffsetSeconds ?? 0
 
   const nowIndex = useMemo(() => nowIndexOf(hours), [hours])

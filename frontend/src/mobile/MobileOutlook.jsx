@@ -15,7 +15,7 @@ export default function MobileOutlook({ conditions, pending }) {
   const [key, setKey] = useState(PANELS[0].key)
   const [touched, setTouched] = useState(null)
   const [asTable, setAsTable] = useState(false)
-  const hours = conditions?.hours ?? []
+  const hours = useMemo(() => conditions?.hours ?? [], [conditions?.hours])
   const offsetSec = conditions?.utcOffsetSeconds ?? 0
   const nowIndex = useMemo(() => nowIndexOf(hours), [hours])
   const last = hours.length - 1
