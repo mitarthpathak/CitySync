@@ -34,6 +34,7 @@ test('BadRequest carries a client error status and the supplied message', () => 
 });
 
 test('parseCenter: defaults to Amer, accepts coordinate extremes, rejects incomplete or invalid pairs', () => {
+  assert.deepEqual(parseCenter({ lat: '0', lng: '0' }), { lat: 0, lng: 0 });
   assert.deepEqual(parseCenter({}), { lat: AMER.lat, lng: AMER.lng });
   assert.deepEqual(parseCenter({ lat: '', lng: '' }), { lat: AMER.lat, lng: AMER.lng });
   assert.deepEqual(parseCenter({ lat: '26.5', lng: '75.25' }), { lat: 26.5, lng: 75.25 });
@@ -43,10 +44,10 @@ test('parseCenter: defaults to Amer, accepts coordinate extremes, rejects incomp
   for (const query of [{ lat: '0' }, { lng: '0' }, { lat: '', lng: '10' }]) {
     rejectsBadRequest(parseCenter, query, /lat and lng must be given together/);
   }
-  for (const lat of ['90.1', '-90.1', 'north']) {
+  for (const lat of ['90.1', '-90.1', 'north', '  ']) {
     rejectsBadRequest(parseCenter, { lat, lng: '0' }, /lat must be a number/);
   }
-  for (const lng of ['180.1', '-180.1', 'east']) {
+  for (const lng of ['180.1', '-180.1', 'east', '\t']) {
     rejectsBadRequest(parseCenter, { lat: '0', lng }, /lng must be a number/);
   }
 });
