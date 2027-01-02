@@ -84,9 +84,11 @@ test('parseScope: normalizes case and rejects unknown scopes', () => {
   }
 });
 
-test('parseLayers: normalizes valid selections, distinguishes absent and empty lists, rejects unknown names', () => {
+test('parseLayers: normalizes valid selections, treats absent or empty lists as all layers, rejects unknown names', () => {
   assert.equal(parseLayers({}), null);
-  assert.deepEqual(parseLayers({ layers: '' }), []);
+  assert.equal(parseLayers({ layers: '' }), null);
+  assert.equal(parseLayers({ layers: ',' }), null);
+  assert.equal(parseLayers({ layers: ' , , ' }), null);
   assert.deepEqual(parseLayers({ layers: ' WEATHER, , earthquakes ' }), ['weather', 'earthquakes']);
   rejectsBadRequest(parseLayers, { layers: 'weather,unknown' }, /unknown layer\(s\): unknown/);
   rejectsBadRequest(parseLayers, { layers: '123' }, /unknown layer\(s\): 123/);
