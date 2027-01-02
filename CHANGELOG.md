@@ -5,6 +5,8 @@ Add new changes under an `## Unreleased` heading; [releasing.md](docs/releasing.
 
 ## Unreleased
 
+- Reject whitespace-only coordinates in local queries.
+
 - Explain why the live signal deck is empty in offline demo mode.
 
 ## 1.0.0
