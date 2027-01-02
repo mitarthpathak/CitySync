@@ -153,15 +153,35 @@ function dropTranslations(features) {
 }
 
 function bboxOf(features) {
-  let [minX, minY, maxX, maxY] = features[0].bbox;
-  for (const f of features.slice(1)) {
-    const [x0, y0, x1, y1] = f.bbox;
-    minX = Math.min(minX, x0);
-    minY = Math.min(minY, y0);
-    maxX = Math.max(maxX, x1);
-    maxY = Math.max(maxY, y1);
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const spans = [];
+  for (const {
+    bbox: [west, south, east, north],
+  } of features) {
+    minY = Math.min(minY, south);
+    maxY = Math.max(maxY, north);
+    if (west <= east) spans.push([west, east]);
+    else spans.push([west, 180], [-180, east]);
   }
-  return { lat: (minY + maxY) / 2, lng: (minX + maxX) / 2 };
+
+  // The shortest arc covering every box is the complement of the largest empty gap.
+  spans.sort((a, b) => a[0] - b[0]);
+  const minX = spans[0][0];
+  let maxX = minX;
+  let largestGap = 0;
+  let lng;
+  for (const [west, east] of spans) {
+    if (west - maxX > largestGap) {
+      largestGap = west - maxX;
+      lng = (west + maxX + 360) / 2;
+      if (lng > 180) lng -= 360;
+    }
+    maxX = Math.max(maxX, east);
+  }
+  // Prefer the ordinary bounding box when the gap across the date line is at least as large.
+  if (360 - (maxX - minX) >= largestGap) lng = (minX + maxX) / 2;
+  return { lat: (minY + maxY) / 2, lng };
 }
 
 let lastStats = null;
