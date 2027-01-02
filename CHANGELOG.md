@@ -5,6 +5,7 @@ Add new changes under an `## Unreleased` heading; [releasing.md](docs/releasing.
 
 ## Unreleased
 
+- Return every layer for an empty `layers` parameter instead of an empty event list.
 - Keep grouped WMO alert markers near the date line when their polygons sit on opposite sides.
 - Reject whitespace-only coordinates in local queries.
 
